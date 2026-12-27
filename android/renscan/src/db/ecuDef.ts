@@ -475,7 +475,7 @@ export function buildEcuDef(info: EcuInfo, fgXml: string, sg: SgDict, texts: Tex
       ...it,
       codeMR: it.codeMR || it.name,
       type: attr(e, 'type'),
-      prerequisite: tr(first(e, 'PrerequisiteMessage')),
+      prerequisite: tr(first(e, 'PrerequisiteMessage')).replace(/^.{0,7}$/, ''), // «WITHOUT», «БЕЗ»: no condition
       scenario: first(e, 'Scenario')?.textContent ?? '',
       datarefs: all(e, 'DataList').flatMap(datarefs),
       inputs: correspondances(e, 'InputList'),

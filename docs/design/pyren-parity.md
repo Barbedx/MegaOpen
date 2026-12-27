@@ -16,9 +16,10 @@ the base, not over one car. Blocks known to be in the owner's car: the engine
 | Resets (`RZ`), every block | the same | open (the engine since rc4, the rest: part 2) |
 | Configuration (`CF`), other writes (`VP`), a list or a typed value | the same, `risk.ts` (warnings) | open, part 2 |
 | The VIN (scenario `codevin`, every block that has one) | `vinScenario` | open, part 2 |
-| Its other ten `scen_ecri_*` / `scen_lect_*` scenarios (`calinj1`, `counter2`, `fap5`, `generique2`, `initpente`, `paraminj1/2/4`, `sondeO21`, `ssppx91`) | none | missing; of these the base has `calinj1`, `paraminj1`, `sondeO21` |
-| `scen_auto_config` | none | missing |
-| A scenario it does not support: its parameters and texts (`SHOW`) | none | missing |
+| Its scripts `calinj1`, `paraminj1`, `sondeO21` | `scenario.ts`, `scenarioViews.ts` | open, part 3 |
+| Its scripts `counter2`, `fap5`, `generique2`, `initpente`, `paraminj2`, `paraminj4`, `ssppx91` | none | no block of the X84 base has them |
+| A scenario it does not support: its parameters and texts (`SHOW`) | the same, with live values and its commands to open one by one | open, part 3 |
+| `scen_auto_config` | none | nothing to run: see «Automatic configuration» |
 | DDT screens | none | missing |
 | Before a write: conditions, current values, yes / no | the same, and the old values are kept and read back after (`before.ts`; pyren keeps none) | open |
 
@@ -44,6 +45,27 @@ says so and stops. Nothing sends `27`.
 
 The airbag, the VIN and the configuration have a warning each (`risk.ts`), on the
 screen and in the confirmation; no command is hidden for it.
+
+## The scenarios
+
+A scenario's data is an XML of codes and text numbers; the order of its steps is in
+CLIP's program, not in the base. pyren has a script for some, and so do we:
+
+- **`sondeO21`** (the OBD test of the catalyst and of the oxygen sensors; 10016,
+  10104): the conditions as the block says them, the start (`31 08 00 0x`), then
+  the phase and the result until it is done. **The owner's 10088 names AC022 / AC023, which
+  this block has not**: the page shows its values and says why it cannot start.
+- **`calinj1`** (the diesels' injector codes): four codes, their length and characters
+  by the scenario, one write, each read back and compared.
+- **`paraminj1`** (the diesels, after a repair): the buttons this version of the block
+  has; the record is read, only the button's cells change, the confirmation shows
+  old -> new, the old record is kept and one button writes it back. Where the base's
+  cells do not make a whole record (10580 / 10581, buttons 4-6) nothing is written;
+  pyren would send a record with a hole.
+
+The rest: the texts, the live values and the commands the scenario names, each opening
+the ordinary command screen; the codes the block has not are listed. 42 scenarios of CLIP's own
+engine (`scenEngine`) have no data in the base: the page says so with the name.
 
 ## By block
 
@@ -98,5 +120,6 @@ a test holds its address table equal to the board's.
    conditions, the unfinished test, this list.
 2. **Done:** the other blocks' resets, `CF` and `VP`, the VIN, with their own
    warnings for the airbag, configuration and the VIN.
-3. The scenarios pyren supports and the base has; for the others their texts.
+3. **Done:** the scenarios pyren supports and the base has; for the others their texts,
+   values and commands.
 4. `scen_auto_config`, DDT screens.

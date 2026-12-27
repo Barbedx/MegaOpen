@@ -11,6 +11,7 @@ import { DemoLink, negativeText } from '../diag/link';
 import { canTarget, isoTarget, type Car, type CarEcu, saveCar } from '../diag/scan';
 import { WATCH_NO, watchAsk, watchedAs, type WatchAsk } from '../diag/watch';
 import { demoShape, EcuSession, encodeParam, faultCount, parseDump, udsStatusBits, type CodeInfo, type CommandResult, type FaultHit, type FaultList, type ParamType } from '../diag/session';
+import { scenarioScreen } from './scenarioViews';
 import { act, armRow, boardArmFor, confirm, db, dialog, h, host, log, message, needDb, needLink, push, refresh, relang, say, settings, sleep, texts, toast, type Text, type View } from './core';
 
 export interface EcuCtx {
@@ -510,7 +511,7 @@ const inLog = (b: Before): string =>
   `${b.rows.map((r) => `${r.code}=${r.text || '?'}`).join(', ')} · ${Object.entries(b.raw).map(([q, a]) => `${q}:${a}`).join(' ')}`;
 
 /** The values before a command (kept in the browser's storage and the log), and what became of them. */
-class Kept {
+export class Kept {
   readonly el = h('div', {});
   private readonly ctx: EcuCtx;
   private readonly name: string;
@@ -578,13 +579,13 @@ function verdictBox(v: Verdict, now: Before): HTMLElement {
 
 /** A block that wants its key first: the base has none, and nothing here tries to find one. */
 const NEEDS_KEY = ['33', '35', '36', '37'];
-function refusal(rsp: string): string {
+export function refusal(rsp: string): string {
   const t = negativeText(rsp);
   if (!t) return '';
   return `Блок відмовив, ${t}.${NEEDS_KEY.includes(rsp.slice(4, 6)) ? ' Для цього блок вимагає доступу, якого в базі pyren немає. Застосунок його не підбирає.' : ''}`;
 }
 
-const risks = (ctx: EcuCtx, command: Command) => risksOf(ctx.def, command).map((r) => h('div', { class: r === 'airbag' ? 'error' : 'warn' }, RISK_TEXT[r]));
+export const risks = (ctx: EcuCtx, command: Command) => risksOf(ctx.def, command).map((r) => h('div', { class: r === 'airbag' ? 'error' : 'warn' }, RISK_TEXT[r]));
 
 // --- VIN writing scenario (pyren's scen_ecri_codevin) ---------------------------------------
 
@@ -679,13 +680,7 @@ function commandView(ctx: EcuCtx, command: Command): View {
       root.append(h('p', { class: 'muted small' }, `${command.codeMR} · ${command.name}${command.type ? ` · ${command.type}` : ''}`));
       root.append(...conditions().filter((x) => x !== null));
       if (/scen_ecri_codevin#/i.test(command.scenario)) return vinScenario(ctx, command, root);
-      if (command.scenario) {
-        root.append(
-          h('div', { class: 'error' }, 'Це сценарій (покрокова процедура CLIP). Сценарії поки не підтримуються.'),
-          h('p', { class: 'muted small' }, command.scenario),
-        );
-        return;
-      }
+      if (command.scenario) return scenarioScreen(ctx, command, root);
       const plan = await session.planCommand(command);
       if (plan.services.length === 0) {
         root.append(h('p', { class: 'muted' }, 'У базі pyren ця команда не має запитів до блока: надсилати нічого, pyren теж її не виконує.'));

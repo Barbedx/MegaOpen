@@ -3,6 +3,8 @@
  * @xmldom/xmldom (used by tools and tests) both satisfy it.
  */
 export interface XmlEl {
+  readonly tagName: string;
+  readonly childNodes: ArrayLike<{ readonly nodeType: number }>;
   getAttribute(name: string): string | null;
   hasAttribute(name: string): boolean;
   getElementsByTagName(name: string): ArrayLike<XmlEl>;

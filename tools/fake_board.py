@@ -70,6 +70,9 @@ class Session:
         self.armed_until = 0
         self.test_until = 0
         self.learned = True
+        # --engine 10250 (a diesel): the injectors' codes `21 AD` and two records a repair resets
+        self.engine = {0xAD: bytearray(b"\xFFABCDEFBCDEFGCDEFGHDEFGHI"), 0xAE: bytearray([0x11]) * 40, 0xAC: bytearray([0x11]) * 80}
+        self.obd_until = 0
         ident = lambda b: bytearray(5) + bytearray([b]) + bytearray(16)
         vin = bytearray(b"VF1EM1G0H00000000\x00\x00")
         self.cells = {0x74B: {0x80: ident(0x04), 0x81: bytearray(vin), 0x0D: bytearray(b"\xFF\xFF\xFF")},      # the roof
@@ -136,7 +139,8 @@ class Session:
                 reply = bytes([0x50]) + req[1:2]
             elif req == b"\x21\x80":
                 reply = bytearray(b"\x61\x80" + bytes(22))
-                reply[7], reply[17], reply[18] = 0x44, 0xA7, 0x80   # pyren's 10088: S3000 A7
+                reply[7], reply[17], reply[18] = {"10016": (0x44, 0xA7, 0), "10250": (0x50, 0xC1, 0)}.get(
+                    self.args.engine, (0x44, 0xA7, 0x80))   # pyren's 10088: S3000 A7
                 reply = bytes(reply)
             elif req in (b"\x11\xFF", b"\x14\xFF\x00"):
                 # the engine's resets, armed only: what it learned (RZ005), the fault memory (RZ001)
@@ -148,6 +152,26 @@ class Session:
                     reply = b"\x51\x00"
                 else:
                     reply = b"\x54\xFF\x00"
+            elif req[:1] in (b"\x31", b"\x3B") and self.args.engine != "10088":
+                # 10016: `31 08 00 0x` starts an OBD test of 8 s; 10250: `3B id data` is kept
+                if time.time() > self.armed_until:
+                    self.send(DIAG_RESP, chan, struct.pack("<BBHHHI", 3, 9, 0, 0, 0, 0))
+                    return
+                if req[0] == 0x31:
+                    self.obd_until = time.time() + 8
+                    reply = b"\x71\x08\x01"
+                else:
+                    self.engine[req[1]] = bytearray(req[2:])
+                    reply = b"\x7B" + req[1:2]
+            elif req == b"\x21\xA6" and self.args.engine == "10016":
+                r = bytearray(b"\x61\xA6" + bytes(40))
+                r[2], r[8] = 0xA0, 1                               # both tests allowed, the flywheel learned
+                r[5] = 0 if time.time() < self.obd_until else 0xFF
+                r[6] = 0x80
+                r[25] = r[27] = 0 if time.time() < self.obd_until or not self.obd_until else 2
+                reply = bytes(r)
+            elif req[:1] == b"\x21" and self.args.engine == "10250" and req[1] in self.engine:
+                reply = b"\x61" + req[1:2] + bytes(self.engine[req[1]])
             elif req in (b"\x21\xA2", b"\x21\xA3", b"\x21\xA6", b"\x21\xA7"):
                 # the learned values, zeros after the reset
                 reply = b"\x61" + req[1:] + bytes([0x40 if self.learned else 0]) * 40
@@ -285,6 +309,7 @@ def main():
     ap.add_argument("--moving", action="store_true", help="the car moves: /api/obd says standing false and refuses the arm")
     ap.add_argument("--alert", type=float, default=0, help="an alert EVENT every N s (0: none)")
     ap.add_argument("--write-refuse", default="", metavar="HEX", help="what the roof and the airbag answer to 3B xx, e.g. 7F3B33")
+    ap.add_argument("--engine", default="10088", choices=["10088", "10016", "10250"], help="pyren's block at 0x7E0 (the scenarios: 10016 the OBD tests, 10250 the injectors and the repairs)")
     ap.add_argument("--test-refuse", default="", help="the engine's reply to an actuator test (30 xx), hex (7F3022: conditions not met)")
     ap.add_argument("--codes", default="5702023520030060", help="the engine's reply to 17 FF 00, hex (570125024E: 2502 stored)")
     args = ap.parse_args()
