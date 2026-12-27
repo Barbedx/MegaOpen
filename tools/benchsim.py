@@ -458,17 +458,21 @@ def cmd_test(a):
         s = w.wait(r"^STATS panel=.*keyacks=([0-9]+)", 3, n)
         check("key acknowledged by the DUT (5C1 74)", bool(s and int(re.search(r"keyacks=(\d+)", s).group(1)) > 0), s or "")
 
-    # The ECUs: the DUT sends the stop-frame seconds after the fault flags rise on 0x551.
+    # The ECUs. By itself the board asks one thing only, the engine's stop-frame when the fault
+    # flags rise (src/diag/EngStop.h): 10 C0, then 17 FF 00. Every other read is Companion's.
     if not a.quick:
-        req = w.wait(r"^REQ (eng|clim|uch) ", 60, 0)
-        check("the DUT reads an ECU", req is not None, req or "no request in 60 s (diag off on the DUT?)")
-        rsp = w.wait(r"^(RSP|NEG) (eng|clim|uch) ", 5, 0)
-        check("an ECU answered", rsp is not None, rsp or "")
+        if any(re.match(r"REQ ", l) for l in w.seen):
+            print("NOTE an ECU was asked before the flags: Companion polls through the DUT, so the "
+                  "stop-frame checks below may see its reads. Close Companion for a sure answer.")
         n = run("checkinj on", 0.5)
-        dtc = w.wait(r"^REQ eng 17 FF 00", 90, n)
-        check("Check Injection draws the stop-frame (17 FF 00)", dtc is not None,
-              dtc or "no 17 FF 00 within 90 s of the flags (rate limit: once a minute)")
+        ses = w.wait(r"^REQ eng 10 C0", 90, n)
+        check("Check Injection makes the DUT open the engine's session (10 C0)", ses is not None,
+              ses or "no 10 C0 within 90 s of the flags (diag/eng off? once a minute, 8 a boot)")
+        dtc = w.wait(r"^REQ eng 17 FF 00", 10, n) if ses else None
+        check("the stop-frame reads the codes (17 FF 00)", dtc is not None, dtc or "no 17 FF 00")
         if dtc:
+            rsp = w.wait(r"^RSP eng 57 ", 5, n)
+            check("the engine ECU answered with its codes", rsp is not None, rsp or "no 57 reply")
             fc = w.wait(r"^FC eng 30 ", 30, n)
             check("ISO-TP flow control from the DUT", fc is not None, fc or "")
         run("checkinj off")
@@ -524,7 +528,7 @@ def main():
             p.add_argument("--loop", action="store_true")
         if nm == "test":
             p.add_argument("--dut", help="the MegaOpen board's URL, read with GETs only")
-            p.add_argument("--quick", action="store_true", help="skip the ECU checks (they wait up to 3 minutes)")
+            p.add_argument("--quick", action="store_true", help="skip the ECU checks (they wait up to 2 minutes)")
             p.add_argument("-v", "--verbose", action="store_true")
         p.set_defaults(fn=fn)
 

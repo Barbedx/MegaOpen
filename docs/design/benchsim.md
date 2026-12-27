@@ -156,7 +156,8 @@ MAC, protected boards marked), `flash --ota IP | --port COMx [--expect mo-XXXX]`
 benchsim's `/update`), `restore`, `cmd`, `watch`, `replay`, and `test
 [--dut URL] [--quick]`: one PASS/FAIL line per check (emulator answers, wiring
 certain, broadcast leaves, panel registered, the DUT draws, a key is ACKed,
-the DUT reads an ECU, Check Injection draws `17 FF 00`, flow control), exit 1
+Check Injection draws `10 C0` and `17 FF 00`, the ECU answers, flow control; the board
+asks nothing else by itself, so close Companion first), exit 1
 on a FAIL. `--dut` reads the DUT's `/api/health` and `/api/diag` (GETs only).
 
 ## Code
