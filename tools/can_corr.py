@@ -206,10 +206,6 @@ def load_glossary(path=GLOSSARY):
 
 # ---- ISO-TP ---------------------------------------------------------------------
 
-def is_diag_frame(r):
-    return r.kind == cd.FRAME or r.kind == cd.KEYFRAME
-
-
 def isotp(recs, ecus, bus=0):
     """Reassembled diagnostic messages: (t, ecu, 'tx'|'rx', payload bytes).
     KEYFRAME records on these ids are ignored: they repeat an old frame."""
