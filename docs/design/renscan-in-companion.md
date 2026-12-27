@@ -64,12 +64,13 @@ differ:**
 5. The Mégane II base goes into this public repo, beside the DDT subset. No
    private assets repo; split it off only if compliance ever asks.
 6. **The actuator tests are in the tab since 2.1.0-rc3** (the owner, 2026-12-27:
-   `RenScanHost.ACTUATORS`; pyren's `AC` commands that drive an output or a
+   pyren's `AC` commands that drive an output or a
    routine; armed and standing), **the engine's resets since rc4** (`RZ` of the
    block at 7E0: the fault memory `14 FF 00`, what it learned `11 FF`). The owner
-   wants all of pyren there (#661); what is there and what is owed, block by
-   block: [`pyren-parity.md`](pyren-parity.md). The rest of this item holds for
-   what is not open yet.
+   wants all of pyren there (#661): **every command since then**
+   (`RenScanHost.COMMANDS` on), with warnings, the values kept before a write
+   and read back after it: [`pyren-parity.md`](pyren-parity.md). What follows is
+   the history of 2.0.2.
    **For 2.0.2 the tab reads, and clears faults; nothing else** (the owner,
    2026-12-15 late). Commands (actuator tests, resets of adaptations,
    configuration, the VIN write) are not in the tab at all: no menu item, no

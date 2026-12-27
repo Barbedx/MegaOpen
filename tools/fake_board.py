@@ -70,6 +70,10 @@ class Session:
         self.armed_until = 0
         self.test_until = 0
         self.learned = True
+        ident = lambda b: bytearray(5) + bytearray([b]) + bytearray(16)
+        vin = bytearray(b"VF1EM1G0H00000000\x00\x00")
+        self.cells = {0x74B: {0x80: ident(0x04), 0x81: bytearray(vin), 0x0D: bytearray(b"\xFF\xFF\xFF")},      # the roof
+                      0x752: {0x80: ident(0x04), 0x81: bytearray(vin), 0x08: bytearray(20), 0x02: bytearray(20)}}  # the airbag
 
     def send(self, t, chan=0, payload=b"", flags=FIN, quiet=False):
         with self.wlock:
@@ -157,6 +161,31 @@ class Session:
                     self.test_until = time.time() + 5
                 running = time.time() < self.test_until
                 reply = bytes.fromhex(self.args.test_refuse) if self.args.test_refuse else bytes([0x70, req[1], 1 if running else 2])
+        elif tx in self.cells:
+            # a block with a memory: `3B id data` is kept (armed only), `21 id` gives it back
+            sid, cell, cells = req[:1], req[1:2], self.cells[tx]
+            if sid == b"\x10":
+                reply = b"\x50" + req[1:2]
+            elif sid in (b"\x3B", b"\x14", b"\x31", b"\x30"):
+                if time.time() > self.armed_until:
+                    self.send(DIAG_RESP, chan, struct.pack("<BBHHHI", 3, 9, 0, 0, 0, 0))
+                    return
+                if self.args.write_refuse and sid == b"\x3B":
+                    reply = bytes.fromhex(self.args.write_refuse)
+                elif sid == b"\x3B":
+                    if tx == 0x752 and cell == b"\x02":     # the airbag: `3B 02 90 nn v` is a bit of `21 08`
+                        bits = {1: (2, 0x01), 2: (2, 0x02), 5: (2, 0x10), 6: (2, 0x20), 7: (2, 0x40), 8: (2, 0x80)}
+                        i, m = bits.get(req[3], (3, 0x01))
+                        cells[8][i - 2] = cells[8][i - 2] | m if req[4] else cells[8][i - 2] & ~m
+                    else:
+                        cells[cell[0]] = bytearray(req[2:])
+                    reply = b"\x7B" + cell
+                else:
+                    reply = bytes([sid[0] + 0x40]) + req[1:]
+            elif sid == b"\x17":
+                reply = b"\x57\x00"
+            elif sid == b"\x21":
+                reply = b"\x61" + cell + bytes(cells[cell[0]]) if cell[0] in cells else b"\x7F\x21\x12"
         if reply is None:
             self.send(DIAG_RESP, chan, struct.pack("<BBHHHI", 2, 0, 0, 0, 0, 0))
         else:
@@ -255,6 +284,7 @@ def main():
     ap.add_argument("--last-words", default="fake board: the run before ended cleanly")
     ap.add_argument("--moving", action="store_true", help="the car moves: /api/obd says standing false and refuses the arm")
     ap.add_argument("--alert", type=float, default=0, help="an alert EVENT every N s (0: none)")
+    ap.add_argument("--write-refuse", default="", metavar="HEX", help="what the roof and the airbag answer to 3B xx, e.g. 7F3B33")
     ap.add_argument("--test-refuse", default="", help="the engine's reply to an actuator test (30 xx), hex (7F3022: conditions not met)")
     ap.add_argument("--codes", default="5702023520030060", help="the engine's reply to 17 FF 00, hex (570125024E: 2502 stored)")
     args = ap.parse_args()

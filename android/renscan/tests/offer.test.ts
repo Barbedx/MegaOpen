@@ -3,7 +3,7 @@ import { loadEcuDef, type DataRef, type EcuDef, type Screen } from '../src/db/ec
 import { changedBy } from '../src/diag/before';
 import { Pack } from '../src/db/pack';
 import type { DbIndex } from '../src/db/types';
-import { functionOffered, hasNoStop, isActuatorTest, isEngineReset, offeredRefs, offerOf, screenOffered } from '../src/diag/offer';
+import { functionOffered, hasNoStop, isActuatorTest, offeredRefs, offerOf, screenOffered } from '../src/diag/offer';
 import { fileSource, nodeXml } from '../tools/node-io';
 
 const ref = (name: string, type: string): DataRef => ({ name, type });
@@ -33,9 +33,8 @@ const def = {
   services: Object.fromEntries(['14FF00', '3101', '11FF', '3B81', '30250005', '3B6F', '1184'].map((r) => [r, { startReq: r }])),
 } as unknown as EcuDef;
 
-const none = offerOf(def, false, false);
-const tests = offerOf(def, false, true);
-const all = offerOf(def, true, false);
+const none = offerOf(false);
+const all = offerOf(true);
 const shown = (o: typeof none) => ALL.filter((s) => screenOffered(s, o)).map((s) => s.name);
 
 describe('what is offered inside MegaOpen Companion', () => {
@@ -43,19 +42,6 @@ describe('what is offered inside MegaOpen Companion', () => {
     expect(shown(none)).toEqual(['ID', 'SP']);
     expect(SP.functions[1].subfunctions.filter((s) => functionOffered(s, none)).map((s) => s.name)).toEqual(['S1']);
     expect(offeredRefs(SP.functions[1].subfunctions[0].datarefs, none)).toEqual([ref('PR010', 'Parameter')]);
-  });
-
-  it('with the actuator tests: only they are added, no reset, write, scenario or VIN', () => {
-    expect(shown(tests)).toEqual(['ID', 'SP', 'AC']);
-    expect(offeredRefs(AC.datarefs, tests).map((r) => r.name)).toEqual(['AC010']);
-    expect(SP.functions[1].subfunctions.filter((s) => functionOffered(s, tests)).map((s) => s.name)).toEqual(['S1']);
-    expect(Object.keys(def.commands).filter(tests)).toEqual(['AC010']);
-  });
-
-  it("the engine's block also has its resets; no other command of it", () => {
-    const engine = { ...def, info: { dst: '7A' } } as unknown as EcuDef;
-    expect(Object.keys(def.commands).filter(offerOf(engine, false, true)).sort()).toEqual(['AC010', 'RZ001', 'RZ002', 'RZ005']);
-    expect(shown(offerOf(engine, false, true))).toEqual(['ID', 'SP', 'AC', 'RZ']);
   });
 
   it('says there is no stop only when the base has no other request to that output', () => {
@@ -73,15 +59,13 @@ describe('what is offered inside MegaOpen Companion', () => {
     const pack = await Pack.open(fileSource('../app/src/main/assets/renscan/renscan.rsdb'));
     const index = await pack.json<DbIndex>('index');
     const d = await loadEcuDef(pack, index.ecus['10088'], {}, nodeXml);
-    const o = offerOf(d, false, true);
-    expect(Object.keys(d.commands).filter(o).sort()).toEqual(['A004', 'A015', 'A017', 'A018', 'A019', 'A027', 'A038', 'A039', 'A255', 'A256', 'R001', 'R005']);
+    expect(Object.keys(d.commands).filter((c) => isActuatorTest(d, c)).sort()).toEqual(['A004', 'A015', 'A017', 'A018', 'A019', 'A027', 'A038', 'A039', 'A255', 'A256']);
     expect(d.services[d.commands.R005.serviceIds[0]].startReq).toBe('11FF');
-    expect(isEngineReset(d, 'R005')).toBe(true);
     expect(changedBy(d, 'R005').map((r) => r.name)).toEqual(['E013', 'P022', 'P023', 'P021', 'P010', 'P014', 'E006']);
     expect(changedBy(d, 'R001')).toEqual([]);
     expect(changedBy(d, 'A027')).toEqual([]);
     expect([hasNoStop(d, 'A027'), hasNoStop(d, 'R005')]).toEqual([true, false]);
-    expect(d.screens.filter((s) => screenOffered(s, o)).map((s) => s.name)).not.toEqual(expect.arrayContaining(['VP']));
+    expect(d.screens.filter((s) => screenOffered(s, all)).map((s) => s.name)).toEqual(expect.arrayContaining(['AC', 'RZ', 'VP']));
     expect(isActuatorTest(d, 'A027')).toBe(true);
     const s = d.services[d.commands.A027.serviceIds[0]];
     expect(s).toMatchObject({ startReq: '30250005', startNextDelay: '250', repeatReq: '30250100', repeatNextDelay: '250', startRepeat: ['702501'], repeatRepeat: ['702501'] });

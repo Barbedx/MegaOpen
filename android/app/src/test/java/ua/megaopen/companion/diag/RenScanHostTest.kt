@@ -88,22 +88,14 @@ class RenScanHostTest {
         same("""{"st":"refused","code":"obd_moving"}""", h.arm())
     }
 
-    /**
-     * The tab reads, clears faults, runs the actuator tests and the engine's resets. The page lists no
-     * other reset, configuration or VIN write while the app answers false to the first; what the page
-     * does with the answer is android/renscan/tests/offer.test.ts.
-     */
-    @Test fun actuatorTestsAndTheEnginesResetsAreOfferedInTheTab() {
-        assertFalse(RenScanHost.COMMANDS)
-        assertTrue(RenScanHost.ACTUATORS)
-    }
+    /** All of pyren's commands are in the tab (the owner, 2026-12-27); what the page does with it: tests/offer.test.ts. */
+    @Test fun theCommandsAreOfferedInTheTab() = assertTrue(RenScanHost.COMMANDS)
 
     /** The page in the APK is one that asks the app (an older bundle would offer commands unasked). */
     @Test fun theShippedPageAsksTheAppAboutCommands() {
         val js = java.io.File("src/main/assets/renscan/assets").listFiles()!!.filter { it.name.startsWith("index-") && it.name.endsWith(".js") }
         assertEquals(1, js.size)
         assertTrue(js[0].readText().contains(".commands()"))
-        assertTrue(js[0].readText().contains(".actuators()"))
     }
 
     /** The page in the APK asks the app about the codes its base has not, and for the UCH's list. */

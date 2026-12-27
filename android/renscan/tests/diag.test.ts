@@ -138,7 +138,7 @@ describe('EcuSession', () => {
     const s = new EcuSession(def, new DemoLink({ '14FF00': '54FF00' }));
     const plan = await s.planCommand(def.commands[def.eraseCommand]);
     expect(plan).toMatchObject({ needsTyped: false, services: [{ id: '3', request: '14FF00', params: 0 }] });
-    expect(await s.execCommand(plan, '')).toEqual({ ok: true, running: false, steps: [{ request: '14FF00', response: '54FF00', status: '' }] });
+    expect(await s.execCommand(plan, '')).toEqual({ ok: true, running: false, steps: [{ request: '14FF00', response: '54FF00', status: '', ok: true }] });
     const refused = new EcuSession(def, new DemoLink({ '14FF00': '7F1422' }));
     expect((await refused.execCommand(await refused.planCommand(def.commands.R1), '')).ok).toBe(false);
   });
@@ -172,7 +172,7 @@ describe('EcuSession', () => {
     link.request = async (r) => answers[r]?.shift() ?? '';
     const s = new EcuSession(def, link);
     const res = await s.execCommand(await s.planCommand(def.commands.R4), '');
-    expect(res).toEqual({ ok: true, running: false, steps: [{ request: '3101', response: '710302', status: 'DONE' }] });
+    expect(res).toEqual({ ok: true, running: false, steps: [{ request: '3101', response: '710302', status: 'DONE', ok: true }] });
     expect(answers['3103']).toEqual([]);
   });
 

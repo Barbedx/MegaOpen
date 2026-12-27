@@ -171,7 +171,6 @@ function fakeBridge(answer: (what: string, tx: string, hex: string) => Record<st
     log: () => {},
     nav: () => {},
     commands: () => false,
-    actuators: () => true,
     theme: () => '{}',
     target: () => '',
     watch: () => '{"st":"ok","name":"x"}',
