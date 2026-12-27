@@ -63,7 +63,10 @@ differ:**
    (identification, faults) is kept in `car.json`, not lost.
 5. The Mégane II base goes into this public repo, beside the DDT subset. No
    private assets repo; split it off only if compliance ever asks.
-6. **For 2.0.2 the tab reads, and clears faults; nothing else** (the owner,
+6. **The actuator tests are in the tab since 2.1.0-rc3** (the owner, 2026-12-27:
+   `RenScanHost.ACTUATORS`; pyren's `AC` commands that drive an output or a
+   routine; armed and standing). The rest of this item holds.
+   **For 2.0.2 the tab reads, and clears faults; nothing else** (the owner,
    2026-12-15 late). Commands (actuator tests, resets of adaptations,
    configuration, the VIN write) are not in the tab at all: no menu item, no
    button. Their code stays in RenScan; one switch brings them back

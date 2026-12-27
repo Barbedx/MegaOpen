@@ -68,6 +68,7 @@ class Session:
         self.seq = 0
         self.t0 = time.time()
         self.armed_until = 0
+        self.test_until = 0
 
     def send(self, t, chan=0, payload=b"", flags=FIN, quiet=False):
         with self.wlock:
@@ -129,7 +130,19 @@ class Session:
             elif req[:1] == b"\x10":
                 reply = bytes([0x50]) + req[1:2]
             elif req == b"\x21\x80":
-                reply = bytes.fromhex("6180") + bytes(22)
+                reply = bytearray(b"\x61\x80" + bytes(22))
+                reply[7], reply[17], reply[18] = 0x44, 0xA7, 0x80   # pyren's 10088: S3000 A7
+                reply = bytes(reply)
+            elif req[:1] == b"\x30" and len(req) == 4:
+                # an actuator test (pyren 10088): started by 30 xx 00 nn, then asked by 30 xx 01 00
+                # until it is finished (02); armed only, as the board's modify tier
+                if time.time() > self.armed_until:
+                    self.send(DIAG_RESP, chan, struct.pack("<BBHHHI", 3, 9, 0, 0, 0, 0))
+                    return
+                if req[2] == 0:
+                    self.test_until = time.time() + 5
+                running = time.time() < self.test_until
+                reply = bytes.fromhex(self.args.test_refuse) if self.args.test_refuse else bytes([0x70, req[1], 1 if running else 2])
         if reply is None:
             self.send(DIAG_RESP, chan, struct.pack("<BBHHHI", 2, 0, 0, 0, 0, 0))
         else:
@@ -228,6 +241,7 @@ def main():
     ap.add_argument("--last-words", default="fake board: the run before ended cleanly")
     ap.add_argument("--moving", action="store_true", help="the car moves: /api/obd says standing false and refuses the arm")
     ap.add_argument("--alert", type=float, default=0, help="an alert EVENT every N s (0: none)")
+    ap.add_argument("--test-refuse", default="", help="the engine's reply to an actuator test (30 xx), hex (7F3022: conditions not met)")
     ap.add_argument("--codes", default="5702023520030060", help="the engine's reply to 17 FF 00, hex (570125024E: 2502 stored)")
     args = ap.parse_args()
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

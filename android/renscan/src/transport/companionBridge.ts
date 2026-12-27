@@ -1,11 +1,11 @@
 /**
  * The bridge MegaOpen Companion gives the page it hosts (its «Діагностика» tab): `window.MODiag`,
  * strings and numbers only. A call that takes time carries an id and is answered through
- * `window.__moDiag(id, json)`. Contract version 3 (docs/design/renscan-in-companion.md in MegaOpen).
+ * `window.__moDiag(id, json)`. Contract version 4 (docs/design/renscan-in-companion.md in MegaOpen).
  */
 import { BoardRefused, type BoardPort, type BoardStatus, type Outcome } from '../diag/boardLink';
 
-export const BRIDGE_VERSION = 3;
+export const BRIDGE_VERSION = 4;
 
 /** What Companion exposes. */
 export interface MODiag {
@@ -28,8 +28,10 @@ export interface MODiag {
   theme(): string;
   /** The block (request id, "7E0") the host wants opened now, '' none; asked once at start. */
   target(): string;
-  /** Does the host want commands offered (actuator tests, resets, the VIN write)? Else the page only reads and clears faults. */
+  /** Does the host want every command offered (resets, configuration, the VIN write too)? */
   commands(): boolean;
+  /** Does the host want the actuator tests offered? Neither: the page only reads and clears faults. */
+  actuators(): boolean;
   /** How many screens deep the page is (1: its home): the host's own Back leads back inside it. */
   nav(depth: number): void;
   /**

@@ -211,7 +211,8 @@ export class EcuSession {
     param = '',
     cache = false,
     statuses: Record<string, string> = {},
-  ): Promise<{ response: string; status: string }> {
+    onReply?: (req: string, rsp: string, status: string) => void,
+  ): Promise<{ response: string; status: string; last: string; done: boolean }> {
     let cmd = service.startReq;
     if (service.params.length > 0) {
       if (service.params[0].type === 'DTC') param = this.curDtc;
@@ -220,24 +221,36 @@ export class EcuSession {
     }
     const delay = (next: string) => (next.length > 1 ? parseInt(next, 10) || 0 : parseInt(service.delay, 10) || 0);
     let status = '';
-    const note = (rsp: string) => {
+    const note = (req: string, rsp: string) => {
       const r = service.responses[rsp];
       if (r && statuses[r.status]) status = statuses[r.status];
+      onReply?.(req, rsp, status);
+    };
+    // How it ended: a service that is asked again while in progress says so by its last answer
+    // (pyren's status 2, finished; 0, 3 and 7 are "impossible"); another by a positive one.
+    const end = (last: string) => {
+      const r = service.responses[last];
+      const done = isPositive(service.startReq, last) && (r ? r.status === '' || r.status === '2' : service.startRepeat.length === 0);
+      return { response: first, status, last, done };
     };
 
     const first = await this.link.request(cmd, { cache, delayMs: delay(service.startNextDelay) });
-    if (service.simpleRsp && first.startsWith(service.simpleRsp)) return { response: first, status };
-    note(first);
-    if (!first || !service.startRepeat.some((p) => first.startsWith(p)) || !service.repeatReq) {
-      return { response: first, status };
+    if (service.simpleRsp && first.startsWith(service.simpleRsp)) {
+      onReply?.(cmd, first, status);
+      return { response: first, status, last: first, done: true };
     }
+    note(cmd, first);
+    if (!first || !service.startRepeat.some((p) => first.startsWith(p)) || !service.repeatReq) {
+      return end(first);
+    }
+    let rsp = first;
     for (let i = 0; i < 100; i++) {
-      const rsp = await this.link.request(service.repeatReq, { cache, delayMs: delay(service.repeatNextDelay) });
-      note(rsp);
-      if (!rsp || !service.repeatRepeat.some((p) => rsp.startsWith(p))) return { response: first, status };
+      rsp = await this.link.request(service.repeatReq, { cache, delayMs: delay(service.repeatNextDelay) });
+      note(service.repeatReq, rsp);
+      if (!rsp || !service.repeatRepeat.some((p) => rsp.startsWith(p))) return end(rsp);
     }
     // pyren gives up after 100 repeats as well
-    return { response: first, status };
+    return end(rsp);
   }
 
   /** A mnemonic without its own service is read by the "12 <DTC>" service of the current fault. */
@@ -570,7 +583,7 @@ export class EcuSession {
     return plan.services.map((s) => (s.params === 1 ? s.request + param : s.request));
   }
 
-  async execCommand(plan: CommandPlan, param: string): Promise<CommandResult> {
+  async execCommand(plan: CommandPlan, param: string, onReply?: (req: string, rsp: string, status: string) => void): Promise<CommandResult> {
     if (plan.scenario) throw new Error('це сценарій, він ще не підтримується');
     if (plan.services.length === 0) throw new Error('у команди немає запитів');
     const steps: CommandResult['steps'] = [];
@@ -583,9 +596,9 @@ export class EcuSession {
           ok = false;
           continue;
         }
-        const r = await this.execService(s, ps.params === 1 ? param : '', false, plan.command.statuses);
-        steps.push({ request: ps.params === 1 ? s.startReq + param : s.startReq, response: r.response, status: r.status });
-        if (!isPositive(s.startReq, r.response) && !(this.link.demo && !r.response)) ok = false;
+        const r = await this.execService(s, ps.params === 1 ? param : '', false, plan.command.statuses, onReply);
+        steps.push({ request: ps.params === 1 ? s.startReq + param : s.startReq, response: r.last, status: r.status });
+        if (!r.done && !(this.link.demo && !r.response)) ok = false;
       }
     });
     this.link.clearCache();

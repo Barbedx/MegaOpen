@@ -1,26 +1,37 @@
 /**
- * What of an ECU is offered on the screen. Inside a host app on a car's screen (MegaOpen
- * Companion) only reading and the clearing of faults are: commands (actuator tests, resets,
- * configuration, the VIN write) are not listed anywhere, no menu item and no button, unless the
- * host says it wants them (`MODiag.commands()`: the one switch, the host's own). The code behind
- * them stays.
+ * What of an ECU is offered on the screen. The host (MegaOpen Companion) says which commands it
+ * wants: all of them (`MODiag.commands()`), or the actuator tests alone (`MODiag.actuators()`).
+ * What it does not want (resets, configuration, the VIN write) is not listed anywhere, no menu item
+ * and no button. The code behind it stays.
  */
-import type { DataRef, Screen, SubFunction } from '../db/ecuDef.ts';
+import type { DataRef, EcuDef, Screen, SubFunction } from '../db/ecuDef.ts';
 
-/** Are commands offered at all: always outside a host; inside one, only when the host asks for them. */
-export const commandsOffered = (inHost: boolean, hostWantsCommands: boolean): boolean => !inHost || hostWantsCommands;
+/** Is the command of this name offered. */
+export type Offer = (command: string) => boolean;
+
+/**
+ * An actuator test: pyren's type `AC`, and every request of it drives an output or a routine
+ * (30, 2F, 31, 32). A few `AC` commands of the base write (3B) or reset (11): they are not tests.
+ */
+export function isActuatorTest(def: Pick<EcuDef, 'commands' | 'services'>, command: string): boolean {
+  const c = def.commands[command];
+  if (!c || c.type !== 'AC' || c.scenario || c.serviceIds.length === 0) return false;
+  return c.serviceIds.every((id) => /^(30|2F|31|32)/i.test(def.services[id]?.startReq ?? ''));
+}
+
+export const offerOf = (def: Pick<EcuDef, 'commands' | 'services'>, allCommands: boolean, actuators: boolean): Offer => (command) =>
+  allCommands || (actuators && isActuatorTest(def, command));
 
 /** `refs` without what is not offered. */
-export const offeredRefs = (refs: DataRef[], commands: boolean): DataRef[] =>
-  commands ? refs : refs.filter((r) => r.type !== 'Command');
+export const offeredRefs = (refs: DataRef[], offer: Offer): DataRef[] => refs.filter((r) => r.type !== 'Command' || offer(r.name));
 
-/** Does a (sub)function still show something: a value, a text, or (when offered) a command. */
-const hasRefs = (f: SubFunction, commands: boolean): boolean => offeredRefs(f.datarefs, commands).some((r) => r.type !== 'Text');
+/** Does a (sub)function still show something: a value, or a command that is offered. */
+const hasRefs = (f: SubFunction, offer: Offer): boolean => offeredRefs(f.datarefs, offer).some((r) => r.type !== 'Text');
 
 /** Is anything left to show under `f`, its subfunctions included. */
-export const functionOffered = (f: SubFunction & { subfunctions?: SubFunction[] }, commands: boolean): boolean =>
-  hasRefs(f, commands) || (f.subfunctions ?? []).some((s) => hasRefs(s, commands));
+export const functionOffered = (f: SubFunction & { subfunctions?: SubFunction[] }, offer: Offer): boolean =>
+  hasRefs(f, offer) || (f.subfunctions ?? []).some((s) => hasRefs(s, offer));
 
-/** Is anything left to show on `screen`: a screen made of commands only is not listed. */
-export const screenOffered = (screen: Screen, commands: boolean): boolean =>
-  hasRefs(screen, commands) || screen.functions.some((f) => functionOffered(f, commands));
+/** Is anything left to show on `screen`: a screen with nothing offered is not listed. */
+export const screenOffered = (screen: Screen, offer: Offer): boolean =>
+  hasRefs(screen, offer) || screen.functions.some((f) => functionOffered(f, offer));

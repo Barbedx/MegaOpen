@@ -172,8 +172,26 @@ describe('EcuSession', () => {
     link.request = async (r) => answers[r]?.shift() ?? '';
     const s = new EcuSession(def, link);
     const res = await s.execCommand(await s.planCommand(def.commands.R4), '');
-    expect(res).toEqual({ ok: true, steps: [{ request: '3101', response: '710101', status: 'DONE' }] });
+    expect(res).toEqual({ ok: true, steps: [{ request: '3101', response: '710302', status: 'DONE' }] });
     expect(answers['3103']).toEqual([]);
+  });
+
+  it('a test that ends refused, unanswered or impossible is not done, and each answer is told', async () => {
+    const run = async (last: string) => {
+      const answers: Record<string, string[]> = { '3101': ['710101'], '3103': ['710301', last] };
+      const link = new DemoLink();
+      (link as { demo: boolean }).demo = false;
+      link.request = async (r) => answers[r]?.shift() ?? '';
+      const s = new EcuSession(def, link);
+      const seen: string[] = [];
+      const res = await s.execCommand(await s.planCommand(def.commands.R4), '', (q, r) => seen.push(`${q} ${r}`));
+      expect(seen).toEqual(['3101 710101', '3103 710301', `3103 ${last}`]);
+      return res;
+    };
+    expect(await run('7F3122')).toMatchObject({ ok: false, steps: [{ response: '7F3122' }] });
+    expect((await run('')).ok).toBe(false);
+    expect((await run('710304')).ok).toBe(false);
+    expect((await run('710302')).ok).toBe(true);
   });
 
   it('refuses scenarios', async () => {

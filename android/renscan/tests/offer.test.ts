@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { DataRef, Screen } from '../src/db/ecuDef';
-import { commandsOffered, functionOffered, offeredRefs, screenOffered } from '../src/diag/offer';
+import { loadEcuDef, type DataRef, type EcuDef, type Screen } from '../src/db/ecuDef';
+import { Pack } from '../src/db/pack';
+import type { DbIndex } from '../src/db/types';
+import { functionOffered, isActuatorTest, offeredRefs, offerOf, screenOffered } from '../src/diag/offer';
+import { fileSource, nodeXml } from '../tools/node-io';
 
 const ref = (name: string, type: string): DataRef => ({ name, type });
 const screen = (name: string, datarefs: DataRef[], functions: Screen['functions'] = []): Screen => ({ name, text: name, datarefs, functions });
@@ -14,44 +17,54 @@ const SP = screen('SP', [], [
   ] },
 ]);
 const ID = screen('ID', [ref('ID001', 'Identification')]);
-const AC = screen('AC', [ref('AC010', 'Command'), ref('AC011', 'Command')]);
+const AC = screen('AC', [ref('AC010', 'Command'), ref('AC011', 'Command'), ref('AC012', 'Command'), ref('AC013', 'Command')]);
 const VP = screen('VP', [], [{ name: 'F', text: 'VIN', datarefs: [ref('VP010', 'Command')], subfunctions: [] }]);
 const RZ = screen('RZ', [ref('head', 'Text'), ref('RZ005', 'Command')]);
 const ALL = [ID, SP, AC, VP, RZ];
 
-describe('what is offered inside a host app (MegaOpen Companion)', () => {
-  it('commands are offered there only when the host asks for them, and always outside a host', () => {
-    expect(commandsOffered(true, false)).toBe(false);
-    expect(commandsOffered(true, true)).toBe(true);
-    expect(commandsOffered(false, false)).toBe(true);
+const cmd = (type: string, req: string, scenario = '') => ({ type, scenario, serviceIds: req ? [req] : [] });
+const def = {
+  commands: {
+    RZ001: cmd('RZ', '14FF00'), RZ002: cmd('RZ', '3101'), RZ005: cmd('RZ', '11FF'), VP010: cmd('VP', '3B81'),
+    AC010: cmd('AC', '30250005'), AC011: cmd('AC', '3B6F'), AC012: cmd('AC', '1184'), AC013: cmd('AC', '', 'scm:x#y'),
+  },
+  services: Object.fromEntries(['14FF00', '3101', '11FF', '3B81', '30250005', '3B6F', '1184'].map((r) => [r, { startReq: r }])),
+} as unknown as EcuDef;
+
+const none = offerOf(def, false, false);
+const tests = offerOf(def, false, true);
+const all = offerOf(def, true, false);
+const shown = (o: typeof none) => ALL.filter((s) => screenOffered(s, o)).map((s) => s.name);
+
+describe('what is offered inside MegaOpen Companion', () => {
+  it('with nothing asked for: screens made of commands are not listed, a reading screen keeps its values', () => {
+    expect(shown(none)).toEqual(['ID', 'SP']);
+    expect(SP.functions[1].subfunctions.filter((s) => functionOffered(s, none)).map((s) => s.name)).toEqual(['S1']);
+    expect(offeredRefs(SP.functions[1].subfunctions[0].datarefs, none)).toEqual([ref('PR010', 'Parameter')]);
   });
 
-  it('the screens made of commands are not listed: actuator tests, the VIN write, resets', () => {
-    const c = commandsOffered(true, false);
-    expect(ALL.filter((s) => screenOffered(s, c)).map((s) => s.name)).toEqual(['ID', 'SP']);
+  it('with the actuator tests: only they are added, no reset, write, scenario or VIN', () => {
+    expect(shown(tests)).toEqual(['ID', 'SP', 'AC']);
+    expect(offeredRefs(AC.datarefs, tests).map((r) => r.name)).toEqual(['AC010']);
+    expect(SP.functions[1].subfunctions.filter((s) => functionOffered(s, tests)).map((s) => s.name)).toEqual(['S1']);
+    expect(Object.keys(def.commands).filter(tests)).toEqual(['AC010']);
   });
 
-  it('a reading screen keeps its values and loses its command rows and command-only parts', () => {
-    const c = commandsOffered(true, false);
-    expect(SP.functions.filter((f) => functionOffered(f, c)).map((f) => f.name)).toEqual(['F1', 'F2']);
-    expect(SP.functions[1].subfunctions.filter((s) => functionOffered(s, c)).map((s) => s.name)).toEqual(['S1']);
-    expect(offeredRefs(SP.functions[1].subfunctions[0].datarefs, c)).toEqual([ref('PR010', 'Parameter')]);
-    const everyRef = ALL.filter((s) => screenOffered(s, c)).flatMap((s) => [
-      ...offeredRefs(s.datarefs, c),
-      ...s.functions.filter((f) => functionOffered(f, c)).flatMap((f) => [
-        ...offeredRefs(f.datarefs, c),
-        ...f.subfunctions.filter((x) => functionOffered(x, c)).flatMap((x) => offeredRefs(x.datarefs, c)),
-      ]),
-    ]);
-    expect(everyRef.some((r) => r.type === 'Command')).toBe(false);
-    expect(everyRef.map((r) => r.name)).toEqual(['ID001', 'PR001', 'ET002', 'PR010']);
+  it('with every command asked for, everything is offered', () => {
+    expect(shown(all)).toEqual(['ID', 'SP', 'AC', 'VP', 'RZ']);
+    expect(offeredRefs(AC.datarefs, all)).toHaveLength(4);
   });
 
-  it('outside a host, and inside one that asks for commands, everything is offered as before', () => {
-    for (const c of [commandsOffered(false, false), commandsOffered(true, true)]) {
-      expect(ALL.filter((s) => screenOffered(s, c)).map((s) => s.name)).toEqual(['ID', 'SP', 'AC', 'VP', 'RZ']);
-      expect(offeredRefs(AC.datarefs, c)).toHaveLength(2);
-      expect(SP.functions[1].subfunctions.filter((s) => functionOffered(s, c))).toHaveLength(2);
-    }
+  it("the owner's engine block (10088) in the shipped base: the throttle's test, as pyren sends it", async () => {
+    const pack = await Pack.open(fileSource('../app/src/main/assets/renscan/renscan.rsdb'));
+    const index = await pack.json<DbIndex>('index');
+    const d = await loadEcuDef(pack, index.ecus['10088'], {}, nodeXml);
+    const o = offerOf(d, false, true);
+    expect(Object.keys(d.commands).filter(o).sort()).toEqual(['A004', 'A015', 'A017', 'A018', 'A019', 'A027', 'A038', 'A039', 'A255', 'A256']);
+    expect(d.screens.filter((s) => screenOffered(s, o)).map((s) => s.name)).not.toEqual(expect.arrayContaining(['VP']));
+    expect(isActuatorTest(d, 'A027')).toBe(true);
+    const s = d.services[d.commands.A027.serviceIds[0]];
+    expect(s).toMatchObject({ startReq: '30250005', repeatReq: '30250100', startRepeat: ['702501'], repeatRepeat: ['702501'] });
+    expect(s.responses['702502'].status).toBe('2');
   });
 });

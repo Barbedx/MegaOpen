@@ -2,12 +2,12 @@
 import { ecuEntries, loadEcuDef, type Command, type DataRef, type EcuDef, type Screen } from '../db/ecuDef';
 import { readDataRef } from '../db/values';
 import { graft } from '../db/graft';
-import { commandsOffered, functionOffered, offeredRefs, screenOffered } from '../diag/offer';
+import { functionOffered, isActuatorTest, offerOf, offeredRefs, screenOffered } from '../diag/offer';
 import { browserXml } from '../db/xml';
 import { DemoLink, negativeText } from '../diag/link';
 import { canTarget, isoTarget, type Car, type CarEcu, saveCar } from '../diag/scan';
 import { WATCH_NO, watchAsk, watchedAs, type WatchAsk } from '../diag/watch';
-import { demoShape, EcuSession, encodeParam, faultCount, parseDump, udsStatusBits, type CodeInfo, type FaultHit, type FaultList, type ParamType } from '../diag/session';
+import { demoShape, EcuSession, encodeParam, faultCount, parseDump, udsStatusBits, type CodeInfo, type CommandResult, type FaultHit, type FaultList, type ParamType } from '../diag/session';
 import { act, armRow, boardArmFor, confirm, db, dialog, h, host, log, message, needDb, needLink, push, refresh, relang, say, settings, sleep, texts, toast, type Text, type View } from './core';
 
 export interface EcuCtx {
@@ -34,8 +34,8 @@ const SCREEN_NAMES: Record<string, string> = {
   EZ: 'EZSTEP',
 };
 
-/** Commands on this screen at all (diag/offer.ts): only when the host asks for them. */
-const commands = (): boolean => commandsOffered(true, host.commands());
+/** Which commands of this ECU are on the screens (diag/offer.ts): those the host asks for. */
+const offer = (ctx: EcuCtx) => offerOf(ctx.def, host.commands(), host.actuators());
 
 /** The values the host reads constantly now (`MODiag.watched()`). */
 interface Watched {
@@ -173,7 +173,7 @@ export function valuesView(title: Text, ctx: EcuCtx, sections: Section[], opts: 
       for (const line of opts.intro?.() ?? []) root.append(h('p', { class: 'help' }, line));
 
       for (const sec of sections) {
-        const refs = offeredRefs(sec.refs, commands()).filter((r) => visible(ctx, r));
+        const refs = offeredRefs(sec.refs, offer(ctx)).filter((r) => visible(ctx, r));
         if (refs.length === 0) continue;
         if (sec.title) root.append(h('h3', {}, say(sec.title)));
         const list = h('div', { class: 'list' });
@@ -312,14 +312,14 @@ function screenView(ctx: EcuCtx, screen: Screen, title: Text): View {
   if (screen.functions.length === 0) return valuesView(title, ctx, [{ refs: screen.datarefs }]);
   return menu(
     title,
-    screen.functions.filter((f) => functionOffered(f, commands())).map((f) => ({
+    screen.functions.filter((f) => functionOffered(f, offer(ctx))).map((f) => ({
       label: () => f.text || f.name,
       open: () =>
         push(
           f.subfunctions.length
             ? menu(
                 () => f.text || f.name,
-                f.subfunctions.filter((sf) => functionOffered(sf, commands())).map((sf) => ({
+                f.subfunctions.filter((sf) => functionOffered(sf, offer(ctx))).map((sf) => ({
                   label: () => sf.text || sf.name,
                   open: () => push(valuesView(() => sf.text || sf.name, ctx, [{ refs: sf.datarefs }])),
                 })),
@@ -344,7 +344,7 @@ export function ecuView(ctx: EcuCtx): View {
       const items: Parameters<typeof menu>[1] = [];
       for (const s of def.screens) {
         if (s.name === 'ED') continue;
-        if (s.name !== 'DE' && !screenOffered(s, commands())) continue; // nothing of it is offered here
+        if (s.name !== 'DE' && !screenOffered(s, offer(ctx))) continue; // nothing of it is offered here
         const title = () => SCREEN_NAMES[s.name] ?? (s.text || s.name);
         items.push({
           label: title,
@@ -364,11 +364,11 @@ export function ecuView(ctx: EcuCtx): View {
       const pra = all('Parameter', Object.values(def.parameters));
       const eta = all('State', Object.values(def.states));
       const ida = all('Identification', Object.values(def.identifications));
-      const ecm = Object.values(def.commands).sort(byCode).map((c) => ({ name: c.name, type: 'Command' }));
+      const ecm = Object.values(def.commands).filter((c) => offer(ctx)(c.name)).sort(byCode).map((c) => ({ name: c.name, type: 'Command' }));
       if (pra.length) items.push({ label: 'Усі параметри', note: String(pra.length), open: () => push(valuesView('Усі параметри', ctx, [{ refs: pra }])) });
       if (eta.length) items.push({ label: 'Усі стани', note: String(eta.length), open: () => push(valuesView('Усі стани', ctx, [{ refs: eta }])) });
       if (ida.length) items.push({ label: 'Уся ідентифікація', note: String(ida.length), open: () => push(valuesView('Уся ідентифікація', ctx, [{ refs: ida }])) });
-      if (ecm.length && commands()) items.push({ label: 'Усі команди', note: String(ecm.length), open: () => push(valuesView('Усі команди', ctx, [{ refs: ecm }])) });
+      if (ecm.length) items.push({ label: 'Усі команди', note: String(ecm.length), open: () => push(valuesView('Усі команди', ctx, [{ refs: ecm }])) });
       void menu('', items).render(root);
 
       if (!session.link.demo) {
@@ -546,14 +546,18 @@ async function vinScenario(ctx: EcuCtx, command: Command, root: HTMLElement): Pr
 // --- commands -------------------------------------------------------------------------------
 
 function commandView(ctx: EcuCtx, command: Command): View {
-  // No way leads here while commands are not offered; should one appear, it ends here.
-  if (!commands()) return { title: () => command.label || command.name, render: (root) => void root.append(h('div', { class: 'error' }, 'Команди в цій вкладці вимкнено.')) };
+  // No way leads here for a command that is not offered; should one appear, it ends here.
+  if (!offer(ctx)(command.name)) return { title: () => command.label || command.name, render: (root) => void root.append(h('div', { class: 'error' }, 'Цю команду в цій вкладці вимкнено.')) };
   const { session } = ctx;
+  const test = isActuatorTest(ctx.def, command.name);
+  // The full text of the base stands on the screen; a test's confirmation repeats the conditions in short, so its buttons stay in sight.
+  const brief = () => (test ? h('div', { class: 'warn' }, 'Запалювання ввімкнено, двигун заглушено, авто стоїть. Тест закінчує сам блок: команди зупинки в базі pyren немає.') : null);
+  const full = () => (command.prerequisite ? h('div', { class: 'warn' }, command.prerequisite) : null);
   return {
     title: () => command.label || command.name,
     async render(root) {
       root.append(h('p', { class: 'muted small' }, `${command.codeMR} · ${command.name}${command.type ? ` · ${command.type}` : ''}`));
-      if (command.prerequisite) root.append(h('div', { class: 'warn' }, command.prerequisite));
+      root.append(...[brief(), full()].filter((x) => x !== null));
       if (/scen_ecri_codevin#/i.test(command.scenario)) return vinScenario(ctx, command, root);
       if (command.scenario) {
         root.append(
@@ -602,20 +606,30 @@ function commandView(ctx: EcuCtx, command: Command): View {
         }
         const reqs = session.preview(plan, param);
         const ok = await dialog(
-          'Виконати команду?',
-          [h('p', {}, command.label), command.prerequisite ? h('div', { class: 'warn' }, command.prerequisite) : null,
+          test ? 'Запустити тест?' : 'Виконати команду?',
+          [h('p', {}, command.label), brief() ?? full(),
             h('p', { class: 'muted small' }, 'Буде надіслано:'), h('pre', {}, reqs.join('\n'))],
           [{ label: 'Скасувати' }, { label: 'Виконати', danger: true }],
         );
         if (ok !== 1 || !(await boardArmFor(reqs))) return;
         log(`# команда ${command.codeMR} ${command.label}`);
-        const res = await session.execCommand(plan, param);
+        const live = h('pre', {}, reqs[0]);
+        result.replaceChildren(h('h3', {}, 'Виконується…'), live);
+        let res: CommandResult;
+        try {
+          res = await session.execCommand(plan, param, (req, rsp, status) => {
+            live.textContent = `${req}\n→ ${rsp || 'немає відповіді'}${status ? ` · ${status}` : ''}`;
+          });
+        } catch (e) {
+          result.replaceChildren(h('h3', {}, 'Не виконано'), h('div', { class: 'error' }, message(e)));
+          throw e;
+        }
         result.replaceChildren(
           h('h3', {}, res.ok ? 'Виконано' : 'Не виконано'),
           ...res.steps.map((s) =>
             h('div', { class: res.ok ? 'ok' : 'error' },
               h('pre', {}, `${s.request}\n→ ${s.response || 'немає відповіді'}`),
-              s.status || negativeText(s.response) || null)),
+              negativeText(s.response) ? `Блок відмовив, ${negativeText(s.response)}` : s.status || (s.response ? null : 'Блок не відповів. Перевірте, чи ввімкнено запалювання.'))),
         );
         for (const s of res.steps) log(`${s.request} -> ${s.response || 'немає відповіді'} ${s.status} ${negativeText(s.response)}`);
       }) }, 'Виконати');

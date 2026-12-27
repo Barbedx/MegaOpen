@@ -165,10 +165,10 @@ export function armRow(guarded: { el: HTMLButtonElement; off?: () => boolean }[]
     const armed = !!st?.armed;
     const stopped = st?.standing !== false;
     text.textContent = !stopped
-      ? `${STOP_FIRST}. Стирання, запис і команди плата пропускає лише на стоянці.`
+      ? `${STOP_FIRST}. Стирання й команди плата пропускає лише на стоянці з увімкненим запалюванням.`
       : armed
-        ? `Запис дозволено ще ${Math.ceil((st?.armLeftS ?? 0) / 60)} хв.`
-        : 'Стирання, запис і команди плата пропускає лише після дозволу: 10 хвилин, на стоянці.';
+        ? `Дозволено ще ${Math.ceil((st?.armLeftS ?? 0) / 60)} хв.`
+        : 'Стирання й команди плата пропускає лише після дозволу: 10 хвилин, на стоянці.';
     text.className = `grow ${armed && stopped ? 'ok' : ''}`;
     arm.hidden = armed || !stopped;
     for (const g of guarded) g.el.disabled = !armed || !stopped || !!g.off?.();

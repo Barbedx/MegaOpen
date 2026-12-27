@@ -13,6 +13,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 Companion only: the board stays on 2.0.15 (no board image in this release). Checked by unit tests and in the emulator; **not yet measured on a head unit** (fps, heat, memory).
 
 ### Added
+- **Actuator tests in «Діагностика»** (rc3): a block's «Тести виконавчих механізмів», as in pyren; the engine's has the motorised throttle (AC027, `30 25 00 05`). Armed and standing, the ignition on, the engine stopped; the block's answers are shown while the test runs. Configuration, the VIN write and resets stay hidden. Not yet run on a real block.
 - **A refuel is noticed at once** (rc2): 20 L or more is asked about 10 s after the start; the window stays 15 s, a tap on it opens that refuel's card in the car journal (#640).
 - **Twelve effects, each with its own switch** in Settings › Graphics › Manual and its own pair of pictures in «Тест графіки» › «Ефекти»: the asphalt's grain, its relief, its uneven gloss, ambient occlusion, soft shadows, light scattered in lamp glass, the reflection in the wet road, the light of water, the light round the outline, light cones in the haze, the glow, the film tone mapping.
 - **Scenes «Нічний дощ» and «Набережна»**: rain, puddles with rings, street lamps; water beside the road and its light on the car.
@@ -27,6 +28,7 @@ Companion only: the board stays on 2.0.15 (no board image in this release). Chec
 - **The street map** (`docs/design/street-map.md`): a round map over the 3D car and a big one, tilted, with houses in 3D, turned the way the car goes; dark with the lights on. Mazowieckie, without the internet: the 143 MB file comes once, by Settings › «Карта», or from a USB stick.
 
 ### Changed
+- **Russian texts of the diagnosis** (rc3): the tests' condition said «ignition off»; it is on, as in the English text.
 - **Texts** (rc2): the car journal says the app itself sends the entries to GitHub; the misfire hint gives today's reading pace. An rc's Android version code is its own, so rc2 goes over rc1.
 - **«Авто» raises quality by itself** where the head unit has room, remembers what it found, and gives a step to the heat. A parked car in a living scene (rain, water) draws 20 frames a second after a minute.
 - **The car is loaded once**: its mirror image is the same model.

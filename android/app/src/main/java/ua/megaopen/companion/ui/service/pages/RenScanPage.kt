@@ -145,6 +145,7 @@ private class Bridge(
     @JavascriptInterface fun nav(depth: Int) = onDepth(depth)
     @JavascriptInterface fun theme(): String = theme
     @JavascriptInterface fun commands(): Boolean = RenScanHost.COMMANDS
+    @JavascriptInterface fun actuators(): Boolean = RenScanHost.ACTUATORS
     @JavascriptInterface fun target(): String = host.takeTarget()
     @JavascriptInterface fun watch(json: String): String = host.watch(json).toString()
     @JavascriptInterface fun unwatch(name: String): Boolean = host.unwatch(name)
