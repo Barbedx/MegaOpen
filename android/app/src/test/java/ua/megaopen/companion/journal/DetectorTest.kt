@@ -179,6 +179,30 @@ class DetectorTest {
         assertEquals(59.0, back.before!!.fuelL!!, 0.0)      // and the next refuel has its level
     }
 
+    @Test fun aSecondRefuelAfterAShortRunIsFound() {
+        // said early, stopped before the settle time, filled up again
+        val d = Detector()
+        var t = refuel2412(d)
+        var n = 0
+        repeat(60) { n += d.step(car(800.0, fuel = 50.0), t).size; t += 500 }
+        assertEquals(1, n)
+        d.step(car(0.0, fuel = 50.0), t)
+        t += 300_000
+        val f = ArrayList<Detector.Found>()
+        repeat(180) { f += d.step(car(800.0, fuel = 58.0), t); t += 500 }
+        assertEquals(listOf(Kind.Refuel), f.map { it.kind })
+        assertEquals(50.0, f[0].before.fuelL!!, 0.0)
+        assertEquals(58.0, f[0].after.fuelL!!, 0.0)
+    }
+
+    @Test fun aLevelStillRisingAfterTheEarlyCardIsNoSecondRefuel() {
+        val d = Detector()
+        var t = refuel2412(d)
+        val f = ArrayList<Detector.Found>()
+        for (i in 0 until 180) { f += d.step(car(800.0, fuel = if (i < 25) 50.0 else 58.0), t); t += 500 }
+        assertEquals(1, f.size)
+    }
+
     @Test fun aSwingAfterTheStartIsNotSaidEarly() {
         // the largest 10 s swing on record: +16 L over the level (mo-4580 boot 2183, 217 s into the drive)
         val d = Detector()

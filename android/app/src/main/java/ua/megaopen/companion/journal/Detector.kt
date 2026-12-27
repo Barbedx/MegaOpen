@@ -49,6 +49,9 @@ class Detector(var before: Snap? = null, var armed: Boolean = before != null) {
     /** When the engine started (wall clock), 0 while it stands or is unknown. */
     private var runSince = 0L
 
+    /** This run's refuel was said before the settle time: not compared again at its end. */
+    private var fuelSaid = false
+
     /** The fuel readings of this run, the last [FUEL_WINDOW_MS]: their median is the level. */
     private val fuels = ArrayDeque<Pair<Long, Double>>()
 
@@ -72,7 +75,7 @@ class Detector(var before: Snap? = null, var armed: Boolean = before != null) {
             }
             return emptyList()
         }
-        if (runSince == 0L) { runSince = nowMs; fuels.clear() }
+        if (runSince == 0L) { runSince = nowMs; fuels.clear(); fuelSaid = false }
         raw.fuelL?.let { fuels.addLast(nowMs to it) }
         while (fuels.size > 1 && nowMs - fuels.first().first > FUEL_WINDOW_MS) fuels.removeFirst()
         val now = level(raw)
@@ -81,17 +84,18 @@ class Detector(var before: Snap? = null, var armed: Boolean = before != null) {
             val parked = (runSince - (b?.atMs ?: runSince)).coerceAtLeast(0)
             val noise = parked < NOISE_PARK_MS
             if (nowMs - runSince < SETTLE_MS) {
-                if (b == null || nowMs - runSince < FUEL_EARLY_MS || fuels.size < FUEL_EARLY_N ||
+                if (b == null || fuelSaid || nowMs - runSince < FUEL_EARLY_MS || fuels.size < FUEL_EARLY_N ||
                     up(b.fuelL, now.fuelL) < FUEL_EARLY_L) return emptyList()
-                // said once: no fuel left to compare for this start, the oil and the service wait for the settle time
-                before = b.copy(fuelL = null)
+                // the new level is kept for a stop inside the settle time; the oil and the service still wait for its end
+                fuelSaid = true
+                before = b.copy(fuelL = now.fuelL)
                 return listOf(Found(Kind.Refuel, b, now, parked, noise))
             }
             armed = false
             before = now
             if (b == null) return emptyList()
             return buildList {
-                if (up(b.fuelL, now.fuelL) >= FUEL_MIN_L) add(Found(Kind.Refuel, b, now, parked, noise))
+                if (!fuelSaid && up(b.fuelL, now.fuelL) >= FUEL_MIN_L) add(Found(Kind.Refuel, b, now, parked, noise))
                 if (up(b.oil, now.oil) >= OIL_MIN_STEPS) add(Found(Kind.Oil, b, now, parked, noise))
                 if (up(b.serviceKm, now.serviceKm) >= SERVICE_MIN_KM) add(Found(Kind.Service, b, now, parked, false))
             }
