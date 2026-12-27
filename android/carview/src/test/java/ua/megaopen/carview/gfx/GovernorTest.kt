@@ -333,6 +333,22 @@ class GovernorTest {
         assertEquals("and never past the pin", 3, g.level)
     }
 
+    @Test fun aReturnThatHeldIsNoFailure() {
+        val w = FrameWindow(rules.windowS)
+        val (g, from) = pinnedAt3(w)
+        var t = from
+        // eight loads in a drive, ten minutes apart: each time back at a notch a minute, as after the first
+        repeat(8) { n ->
+            t = run(g, w, t, 3f, frameMs = 50f)
+            t = run(g, w, t, 3f, frameMs = 10f)       // the window still holds slow frames
+            val low = g.level
+            assertTrue("load $n: $low", low in 4..5)
+            t = run(g, w, t, 70f * (low - 3), frameMs = 10f)
+            assertEquals("back after load $n", 3, g.level)
+            t = run(g, w, t, 600f, frameMs = 10f)
+        }
+    }
+
     @Test fun aLoadThatStaysDoesNotSwingAPinnedLevel() {
         val w = FrameWindow(rules.windowS)
         val (g, from) = pinnedAt3(w)

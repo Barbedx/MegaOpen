@@ -124,6 +124,19 @@ class GfxTunerTest {
         assertEquals("never past the pin", fits, back.min())
     }
 
+    /** A still scene woken once a second for three frames: the first is not told, the others come in time. */
+    @Test fun aFewFramesNowAndThenMoveNothing() {
+        val low = Learned.At(mid + 4, GfxTuner(presets, scenes).apply { update(auto) }.maxLevel, false)
+        val t = GfxTuner(presets, scenes) { low }.apply { update(auto) }
+        assertEquals(mid + 4, t.level)
+        for (s in 1..600) {
+            val at = s * 1000L
+            for (n in 1..2) t.pace(at + n * 33, false)
+            if (t.frame(at + 83, 50f)) t.update(auto)
+            assertEquals("after $s s", mid + 4, t.level)
+        }
+    }
+
     /** The debug load switched on in a view that kept its pace: no pace is told under it, so the old one must go. */
     @Test fun aLoadPutOnMidwayIsSeen() {
         val t = GfxTuner(presets, scenes).apply { update(auto) }

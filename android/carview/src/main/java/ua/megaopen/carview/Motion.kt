@@ -131,9 +131,9 @@ internal class Pace {
     /** The last frame that was drawn, not skipped; 0: none since the sleep. */
     private var lastNs = 0L
 
-    /** A frame drawn at [nowNs], at a cap's step of [stepNs]: is it late? The first after a [sleep] is not. */
-    fun drawn(nowNs: Long, stepNs: Long): Boolean {
-        val late = lastNs != 0L && nowNs - lastNs > stepNs * LATE
+    /** A frame drawn at [nowNs], at a cap's step of [stepNs]: is it late? Null for the first after a [sleep]: nothing to say. */
+    fun drawn(nowNs: Long, stepNs: Long): Boolean? {
+        val late = if (lastNs == 0L) null else nowNs - lastNs > stepNs * LATE
         lastNs = nowNs
         return late
     }

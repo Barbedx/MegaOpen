@@ -80,13 +80,13 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
      * The cost of each drawn frame, ms (the governor's input, gfx/Governor.FrameWindow): from
      * beginFrame until the GPU has finished it, seen through a fence polled on each display
      * frame, so the value is rounded up to the display's frame (16.7 ms at 60 Hz). Only some
-     * frames are measured (one fence in flight at a time); a still scene reports nothing.
+     * frames are measured (one fence in flight at a time, never the first after a sleep); a still scene reports nothing.
      */
     var onFrameMs: ((Float) -> Unit)? = null
 
     /**
      * Each drawn frame: did it come late, more than 1.25 of the cap's step after the one before
-     * it ([Pace])? The first after a sleep is not late. This and not [onFrameMs] says whether the unit keeps up: the
+     * it ([Pace])? The first after a sleep is not told. This and not [onFrameMs] says whether the unit keeps up: the
      * latter also holds the wait in the pipeline (three display frames on a Mali-G57 at a steady 30 fps).
      */
     var onPace: ((late: Boolean) -> Unit)? = null
@@ -410,9 +410,9 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
                 val x = extra
                 if (x != null) x.render(sc) else { sc.rig.reflect(); sc.renderer.render(sc.view) }
                 sc.renderer.endFrame()
-                if (onFrameMs != null && fence == null) { fence = sc.engine.createFence(); fenceFromNs = beganNs }
                 val late = pace.drawn(now, stepNs)
-                onPace?.invoke(late)
+                if (late != null) onPace?.invoke(late)
+                if (late != null && onFrameMs != null && fence == null) { fence = sc.engine.createFence(); fenceFromNs = beganNs }
                 fpsCount++
                 skipped = 0
                 if (!moving) settled++

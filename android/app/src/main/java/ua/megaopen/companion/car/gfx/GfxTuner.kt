@@ -113,10 +113,11 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes, private val l
      * What the governor is told: [ms] when frames come late. While they come in time nothing is
      * over, whatever [ms] says; and below «Середня» the notch above is worth a try, for a time that holds
      * the pipeline's wait would never allow one. A try that fails is a swing: three, and the level stays.
+     * A few frames now and then (a still scene that wakes) are no reason to try.
      */
     private fun told(ms: Float): Float = when {
         !pace.kept -> ms
-        governor.level > way.mid -> 0f
+        governor.level > way.mid && pace.size >= FrameWindow.MIN_FRAMES -> 0f
         else -> minOf(ms, params.budgetMs)
     }
 
