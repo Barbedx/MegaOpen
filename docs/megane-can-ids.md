@@ -44,8 +44,8 @@ then), and the frame's other flags decode sensibly only MSB-first (byte 7
 offset 6 «autorisation diag misfire» = AUTORISE, byte 5 offset 6 «Requête
 diag misfire» = OUI). No set bit has been recorded yet. **It is a flag, not a
 counter**: the app (`diag/poll/MisfireWatch.kt`) counts a flag that rises
-between two reads of `21 A6` (every third cycle of the engine watch, ~2 s;
-every cycle, ~1 s, for a minute after one; ~0.8 s in the start window), so
+between two reads of `21 A6` (every third 250 ms cycle of the engine watch, ~0.75 s;
+every cycle, ~0.25 s, for a minute after one; ~0.5 s in the start window), so
 misfires faster than that count once and a flag up and down between two reads
 is missed: the count is a lower bound.
 | `0x5C5` | 0 bit2 | handbrake | 0/1 — x0r said bit3; the X84 matrix says bit2 (settled 2026-10-20) | medium |

@@ -4,7 +4,7 @@
     <string name="page_journal">Журнал авто</string>
     <string name="att_journal">Підтвердіть запис у журналі авто</string>
     <string name="journal_found_window">%1$s? Підтвердіть у журналі</string>
-    <string name="journal_note">Заправки, доливання масла й ТО. Апка сама помічає, коли після стоянки виросло паливо чи рівень масла або скинули лічильник до ТО, і просить підтвердити. Підтверджені записи йдуть на GitHub через плату, у теку journal/.</string>
+    <string name="journal_note">Заправки, доливання масла й ТО. Апка сама помічає, коли після стоянки виросло паливо чи рівень масла або скинули лічильник до ТО, і просить підтвердити. Підтверджені записи апка сама надсилає на GitHub («Хмара»), у теку journal/.</string>
     <string name="journal_cloud_ok">Хмара: усе надіслано</string>
     <string name="journal_confirm">Підтвердити</string>
     <string name="journal_add">Додати вручну</string>

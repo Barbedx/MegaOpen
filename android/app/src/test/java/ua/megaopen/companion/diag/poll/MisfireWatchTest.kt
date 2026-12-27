@@ -192,6 +192,31 @@ class MisfireWatchTest {
         }
     }
 
+    /** The times [MisfireWatch.LIMIT] names: A6's mean gap at 250 ms a cycle, the same model of a read (35 ms). */
+    @Test fun theLimitsTimesAreTheWatchs() {
+        fun gapMs(hot: Boolean, rpm: Double?): Double {
+            val w = EngineWatchClient(EngineSession()) { engine.reads }.also { it.rpm = { rpm }; it.configure(true, 250L, 0, SigSink { _, _ -> }) }
+            var t = 0L; var n = 0; var flip = false
+            while (t < 50_000) {
+                val q = w.due(t)
+                if (q == null) { t += 5; continue }
+                t += 35
+                val r = when {
+                    q === EngineSession.OPEN -> DiagReply.Ok(byteArrayOf(0x50, 0xC0.toByte()), 0x7E8)
+                    q === EngineSession.TP -> DiagReply.Ok(byteArrayOf(0x7E, 0x01), 0x7E8)
+                    q.hex == "21A6" -> { n++; flip = !flip; DiagReply.Ok(if (hot && flip) a6With(1) else a6Real, 0x7E8) }
+                    else -> DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0x7E8)
+                }
+                w.done(q, r, t, SigSink { _, _ -> })
+            }
+            return 50_000.0 / n
+        }
+        assertEquals("the interval", 750.0, gapMs(false, null), 60.0)
+        assertEquals("after a misfire", 250.0, gapMs(true, null), 30.0)
+        assertEquals("the start window", 500.0, gapMs(false, 0.0), 100.0)
+        for (s in listOf("~0.75 s", "~0.25 s for a minute", "~0.5 s at the start")) assertTrue(s, MisfireWatch.LIMIT.contains(s))
+    }
+
     /** A6 every third cycle; after a detection every cycle for a minute, then every third again. */
     @Test fun a6IsReadEveryThirdCycleAndEveryCycleAfterAMisfire() {
         val w = EngineWatchClient(EngineSession()) { engine.reads }.also { it.configure(true, 250L, 0, SigSink { _, _ -> }) }

@@ -110,10 +110,12 @@ class MisfireWatch(private val store: Store = Store.NONE, private val wall: () -
         const val MINUTE_MS = 60_000L
         /**
          * What the count is, for the log and the hint beside the counter (the journal's):
-         * the ECU gives a flag, not a count.
+         * the ECU gives a flag, not a count. The times are the engine watch's at its default 250 ms
+         * a cycle ([EngineWatchClient.MISFIRE_EVERY]; MisfireWatchTest holds them); a slow reply
+         * stretches them.
          */
-        const val LIMIT = "detections, not every misfire: the engine gives a flag per cylinder, read every ~2 s " +
-            "(~1 s after a misfire, ~0.8 s at the start); misfires faster than that count once"
+        const val LIMIT = "detections, not every misfire: the engine gives a flag per cylinder, read every ~0.75 s " +
+            "(~0.25 s for a minute after a misfire, ~0.5 s at the start); misfires faster than that count once"
         /** A store older than this at the start is another trip (the key was off meanwhile). */
         const val TRIP_GAP_MS = 10 * 60_000L
         private val FLAG = Regex("detection misfire cylindre ([1-4])")

@@ -4,7 +4,7 @@
     <string name="page_journal">Car journal</string>
     <string name="att_journal">Confirm an entry in the car journal</string>
     <string name="journal_found_window">%1$s? Confirm it in the journal</string>
-    <string name="journal_note">Refuels, oil top-ups and services. The app notices when the fuel or the oil level rose over a stop, or the service counter was reset, and asks you to confirm. Confirmed entries go to GitHub through the board, in journal/.</string>
+    <string name="journal_note">Refuels, oil top-ups and services. The app notices when the fuel or the oil level rose over a stop, or the service counter was reset, and asks you to confirm. The app sends confirmed entries to GitHub itself (Cloud), in journal/.</string>
     <string name="journal_cloud_ok">Cloud: everything sent</string>
     <string name="journal_confirm">To confirm</string>
     <string name="journal_add">Add by hand</string>

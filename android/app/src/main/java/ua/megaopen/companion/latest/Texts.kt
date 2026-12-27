@@ -115,8 +115,8 @@ class Texts(val uk: Boolean) {
     val misfires get() = s("Пропуски 1/2/3/4", "Misfires 1/2/3/4")
     /** What the misfire count is (MisfireWatch.LIMIT, the English its own words). */
     val misfireHint get() = s(
-        "виявлення, а не кожен пропуск: мотор дає прапорець на циліндр, апка читає його кожні ~2 с " +
-            "(~1 с після пропуску, ~0,8 с на старті); частіші пропуски рахуються один раз",
+        "виявлення, а не кожен пропуск: мотор дає прапорець на циліндр, апка читає його кожні ~0,75 с " +
+            "(~0,25 с протягом хвилини після пропуску, ~0,5 с на старті); частіші пропуски рахуються один раз",
         ua.megaopen.companion.diag.poll.MisfireWatch.LIMIT,
     )
     val milBlinked get() = s("Check Injection блимала", "Check Injection blinked")
