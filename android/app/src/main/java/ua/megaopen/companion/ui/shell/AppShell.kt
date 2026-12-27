@@ -188,6 +188,9 @@ private class ShellNav(private val nav: NavHostController) : Nav {
     override var here: Dest = Dest.START
 
     override fun go(dest: Dest) {
+        // already there: the page stays as it is, not built again
+        val now = nav.currentBackStackEntry
+        if (dest == destOf(now?.destination?.route, now?.arguments?.getString(ARG), now?.arguments?.getString(SUB))) return
         val root = Dest.of(dest.section).path
         // the section's root right above the overview, then its page (back: page → list → overview)
         nav.navigate(root) {

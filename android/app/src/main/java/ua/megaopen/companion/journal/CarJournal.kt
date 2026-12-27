@@ -15,6 +15,15 @@ import ua.megaopen.companion.cloud.Cloud
 import ua.megaopen.companion.cloud.Outbox
 import java.io.File
 
+/** The entry whose card is to be brought into view: once for each [ask], gone when the page did it ([done]). Pure: CardFocusTest. */
+class CardFocus {
+    private val _id = MutableStateFlow<String?>(null)
+    val id: StateFlow<String?> = _id
+    fun ask(id: String) { _id.value = id }
+    /** [id]'s card was brought into view; a newer ask stays. */
+    fun done(id: String) { _id.compareAndSet(id, null) }
+}
+
 /**
  * The car journal (Journal.kt): the entries, kept in `filesDir/journal.json`; the [Detector] run
  * on the board's frames ([onFrame], from the service); each confirmed revision handed to the
@@ -45,8 +54,8 @@ class CarJournal(
     /** A new pending entry was found: the service shows the alert window. */
     var onFound: (Entry) -> Unit = {}
 
-    /** The entry whose card «Журнал авто» brings into view (its window was tapped). */
-    val focus = MutableStateFlow<String?>(null)
+    /** The entry whose window was tapped, for «Журнал авто». */
+    val focus = CardFocus()
 
     fun start() {
         scope.launch {

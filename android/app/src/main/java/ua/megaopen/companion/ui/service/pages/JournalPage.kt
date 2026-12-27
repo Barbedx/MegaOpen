@@ -56,7 +56,8 @@ import java.util.Locale
 fun JournalPage(graph: AppGraph) {
     val list by graph.journal.entries.collectAsStateWithLifecycle()
     val frame by graph.car.frames.collectAsStateWithLifecycle()
-    val focus by graph.journal.focus.collectAsStateWithLifecycle()
+    val focus by graph.journal.focus.id.collectAsStateWithLifecycle()
+    var lit by remember { mutableStateOf<String?>(null) }   // the card a tap led to, framed while the page is open
     var adding by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val pending = list.filter { it.status == Status.Pending }
@@ -70,7 +71,7 @@ fun JournalPage(graph: AppGraph) {
             Line(queue ?: stringResource(R.string.journal_cloud_ok), main = queue != null)
         }
         if (pending.isNotEmpty()) Group(stringResource(R.string.journal_confirm)) {
-            for (e in pending) key(e.id) { Card(focused = e.id == focus) {
+            for (e in pending) key(e.id) { Card(e.id == lit, e.id == focus, { lit = e.id; graph.journal.focus.done(e.id) }) {
                 Line("${kindTitle(e.kind)} · ${when_(e.atMs)}", main = true)
                 for (l in facts(e)) Line(l)
                 if (e.noise) Line(stringResource(R.string.journal_noise), color = Palette.Warn)
@@ -116,19 +117,19 @@ fun JournalPage(graph: AppGraph) {
     }
 }
 
-/** A card: a thin frame around a found entry or the form; a [focused] one is framed brighter and scrolled into view. */
+/** A card: a thin frame around a found entry or the form; a [lit] one is framed brighter; [seek]: scrolled into view, then [onSeen]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Card(focused: Boolean = false, content: @Composable () -> Unit) {
+private fun Card(lit: Boolean = false, seek: Boolean = false, onSeen: () -> Unit = {}, content: @Composable () -> Unit) {
     val view = remember { BringIntoViewRequester() }
-    LaunchedEffect(focused) {
-        if (!focused) return@LaunchedEffect
+    LaunchedEffect(seek) {
+        if (!seek) return@LaunchedEffect
         withFrameNanos { }   // laid out first
-        view.bringIntoView()
+        try { view.bringIntoView() } finally { onSeen() }   // a finger on the page stops the scroll: done too
     }
     Column(
         Modifier.fillMaxWidth().bringIntoViewRequester(view)
-            .border(if (focused) 2.dp else 1.dp, if (focused) Palette.Ink else Palette.Muted, RoundedCornerShape(12.dp)).padding(Dimens.Gap * 1.5f),
+            .border(if (lit) 2.dp else 1.dp, if (lit) Palette.Ink else Palette.Muted, RoundedCornerShape(12.dp)).padding(Dimens.Gap * 1.5f),
         verticalArrangement = Arrangement.spacedBy(Dimens.Gap / 2),
     ) { content() }
 }

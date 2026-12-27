@@ -165,16 +165,16 @@ class CompanionService : LifecycleService() {
     private fun found(e: Entry) {
         val text = getString(R.string.journal_found_window, getString(kindName(e.kind)))
         if (e.kind != Kind.Refuel) { window.show(text); return }
-        val up = refuel.show(text) {
+        val up = refuel.show(text, under = window.bottomPx) {
             graph.boardLog.say("journal: ${e.id} window tapped")
-            graph.journal.focus.value = e.id
+            graph.journal.focus.ask(e.id)
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(Dest.EXTRA, Dest.Service(ServicePage.Journal).path))
         }
         graph.boardLog.say("journal: ${e.id} window " + if (up) "shown" else "not shown")
     }
     private var doorWhy: String? = "start"
-    private val window by lazy { AlertWindow(this) }
+    private val window by lazy { AlertWindow(this).also { w -> w.onBottom = { refuel.moveUnder(it) } } }
     private val refuel by lazy { AlertWindow.refuel(this) }
     private val doors by lazy { DoorWindow(this) { graph.settings.values.value.car } }
 

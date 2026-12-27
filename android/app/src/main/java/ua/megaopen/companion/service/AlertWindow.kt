@@ -20,7 +20,7 @@ import android.widget.TextView
  * closes it and runs what [show] was given; a touch beside it goes to the app under it.
  *
  * A found refuel has a window of its own ([refuel]), under the alerts' place, so an alert or a door
- * in its [REFUEL_MS] neither replaces it nor is covered by it.
+ * in its [REFUEL_MS] neither replaces it nor is covered by it; a taller alert moves it down ([moveUnder]).
  *
  * Needs "display over other apps" (Settings › Permissions)
  * and Android 8; without either nothing is shown. Main thread only.
@@ -31,16 +31,34 @@ class AlertWindow(private val ctx: Context, private val shownMs: Long = SHOWN_MS
     private val main = Handler(Looper.getMainLooper())
     private var view: TextView? = null
     private val hide = Runnable { remove() }
+    private var topPx = 0
 
-    /** Whether it is on the screen now (no without the permission). */
-    fun show(text: String, onTap: () -> Unit = {}): Boolean {
+    /** Called with [bottomPx] when the window has been laid out. */
+    var onBottom: (Int) -> Unit = {}
+    /** Its lower edge, px; 0 while it is not up. */
+    val bottomPx: Int get() = view?.height?.takeIf { it > 0 }?.let { topPx + it } ?: 0
+
+    /** Whether it is on the screen now (no without the permission). [under]: the lower edge of a window over it, or 0. */
+    fun show(text: String, under: Int = 0, onTap: () -> Unit = {}): Boolean {
         if (!allowed(ctx)) return false
         main.removeCallbacks(hide)
+        if (view == null) topPx = top(dp(topDp), under, dp(GAP_DP))
         val v = view ?: make()?.also { view = it } ?: return false
         v.text = text
         if (tappable) v.setOnClickListener { remove(); onTap() }
         main.postDelayed(hide, shownMs)
         return true
+    }
+
+    /** Down under a window whose lower edge is [bottom], if that is lower; it stays there (no jump back under a finger). */
+    fun moveUnder(bottom: Int) {
+        val v = view ?: return
+        val y = top(topPx, bottom, dp(GAP_DP))
+        if (y == topPx) return
+        topPx = y
+        val lp = v.layoutParams as? WindowManager.LayoutParams ?: return
+        lp.y = y
+        try { wm.updateViewLayout(v, lp) } catch (_: Exception) {}
     }
 
     fun remove() {
@@ -71,9 +89,10 @@ class AlertWindow(private val ctx: Context, private val shownMs: Long = SHOWN_MS
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(topDp)
+            y = topPx
         }
         return try {
+            v.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onBottom(bottomPx) }
             wm.addView(v, lp)
             v
         } catch (_: Exception) {
@@ -91,6 +110,10 @@ class AlertWindow(private val ctx: Context, private val shownMs: Long = SHOWN_MS
         const val REFUEL_MS = 15_000L
         /** Under a one-line alert: [TOP_DP], the line and its padding, a gap. */
         const val REFUEL_TOP_DP = 152f
+        const val GAP_DP = 12f
+
+        /** A window's top: its [own], or [gap] under the lower edge [above] of the window over it if that is lower. */
+        fun top(own: Int, above: Int, gap: Int) = if (above <= 0) own else maxOf(own, above + gap)
 
         /** The window of a found refuel: a tap opens its card. */
         fun refuel(ctx: Context) = AlertWindow(ctx, REFUEL_MS, REFUEL_TOP_DP, tappable = true)
