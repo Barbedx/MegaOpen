@@ -1,10 +1,7 @@
 #include <unity.h>
 #include <string.h>
-#include <string>
-#include <ArduinoJson.h>
 #include "vehicle/Rules.h"
 #include "vehicle/Signals.h"
-#include "cfg/CarFile.h"
 
 void setUp() {}
 void tearDown() {}
@@ -483,77 +480,6 @@ void test_the_popup_text()
     TEST_ASSERT_EQUAL_STRING("AKB 11.75 V, --", b);
 }
 
-// The car file: every field of both kinds round-trips by name.
-void test_rules_round_trip_through_the_car_file()
-{
-    RuleSet set;
-    set.rows.push(signalRule("fast", "speed > 100 && !light_pos", 30));
-    strncpy(set.rows[0].act[0].arg, "FAST {speed}", Keys::Gesture::ARG_LEN - 1);
-    set.rows[0].act[1].effect = Keys::Effect::Raw;
-    set.rows[0].act[1].code = 0x28;
-    set.rows[0].act[1].data[0] = 0x01; set.rows[0].act[1].data[1] = 0xA0;
-    set.rows[0].act[1].dataLen = 2;
-    set.rows[0].act[2].effect = Keys::Effect::Pane;
-    strncpy(set.rows[0].act[2].arg, "tryzub", Keys::Gesture::ARG_LEN - 1);
-    set.rows[0].nAct = 3;
-    set.rows[0].on = false;
-    RuleRow g = gestureRule("mute3", Keys::Trigger::Sequence, Keys::Action::Mute);
-    g.gesture.taps = 4;
-    g.gesture.windowMs = 450;
-    g.gesture.swallow = false;
-    g.act[0].effect = Keys::Effect::Action;
-    g.act[0].action = Keys::Action::SrcNext;
-    g.act[0].code = 0;
-    set.rows.push(g);
-    JsonDocument d;
-    JsonObject car = d.to<JsonObject>();
-    CarFile::putRules(car, set);
-    std::string text;
-    serializeJson(d, text);
-    TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\"when\":\"speed > 100 && !light_pos\""));
-    TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\"data\":\"01 A0\""));
-    TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\"trigger\":\"sequence\""));
-    JsonDocument back;
-    TEST_ASSERT_TRUE(deserializeJson(back, text) == DeserializationError::Ok);
-    RuleSet got;
-    TEST_ASSERT_NULL(CarFile::getRules(back.as<JsonObjectConst>(), got));
-    TEST_ASSERT_EQUAL_UINT16(2, got.rows.size());
-    const RuleRow& a = got.rows[0];
-    TEST_ASSERT_EQUAL_STRING("fast", a.name);
-    TEST_ASSERT_FALSE(a.on);
-    TEST_ASSERT_FALSE(a.isGesture());
-    TEST_ASSERT_EQUAL_UINT16(30, a.pauseS);
-    TEST_ASSERT_EQUAL_UINT8(3, a.nAct);
-    TEST_ASSERT_EQUAL(Keys::Effect::Popup, a.act[0].effect);
-    TEST_ASSERT_EQUAL_STRING("FAST {speed}", a.act[0].arg);
-    TEST_ASSERT_EQUAL(Keys::Effect::Raw, a.act[1].effect);
-    TEST_ASSERT_EQUAL_UINT8(0x28, a.act[1].code);
-    TEST_ASSERT_EQUAL_UINT8(2, a.act[1].dataLen);
-    TEST_ASSERT_EQUAL_UINT8(0xA0, a.act[1].data[1]);
-    TEST_ASSERT_EQUAL(Keys::Effect::Pane, a.act[2].effect);
-    TEST_ASSERT_EQUAL_STRING("tryzub", a.act[2].arg);
-    const RuleRow& b = got.rows[1];
-    TEST_ASSERT_TRUE(b.isGesture());
-    TEST_ASSERT_EQUAL(Keys::Trigger::Sequence, b.gesture.trigger);
-    TEST_ASSERT_EQUAL(Keys::Action::Mute, b.gesture.keys[0]);
-    TEST_ASSERT_EQUAL_UINT8(4, b.gesture.taps);
-    TEST_ASSERT_EQUAL_UINT16(450, b.gesture.windowMs);
-    TEST_ASSERT_FALSE(b.gesture.swallow);
-    TEST_ASSERT_EQUAL_UINT16(0, b.pauseS);
-    TEST_ASSERT_EQUAL(Keys::Effect::Action, b.act[0].effect);
-    TEST_ASSERT_EQUAL(Keys::Action::SrcNext, b.act[0].action);
-    RuleProblem p;
-    TEST_ASSERT_TRUE(Rules::check(got, p));
-    // A bad row refuses the whole list, with its key.
-    JsonDocument bad;
-    deserializeJson(bad, "{\"rules\":[{\"name\":\"x\",\"when\":\"speed\",\"do\":[{\"effect\":\"raw\",\"codeHex\":\"zz\"}]}]}");
-    TEST_ASSERT_EQUAL_STRING("do.codeHex: param", CarFile::getRules(bad.as<JsonObjectConst>(), got));
-    TEST_ASSERT_EQUAL_UINT16(0, got.rows.size());
-    JsonDocument none;
-    deserializeJson(none, "{\"v\":1}");
-    TEST_ASSERT_EQUAL_STRING("rules: missing", CarFile::getRules(none.as<JsonObjectConst>(), got));
-}
-
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -575,6 +501,5 @@ int main(int, char**)
     RUN_TEST(test_a_gesture_rule_is_armed_by_its_formula_and_becomes_a_macro);
     RUN_TEST(test_check_says_which_row_and_why);
     RUN_TEST(test_the_popup_text);
-    RUN_TEST(test_rules_round_trip_through_the_car_file);
     return UNITY_END();
 }

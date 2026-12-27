@@ -5,8 +5,7 @@
 // The DDT watch (docs/design/can-architecture.md §2.5): parameters Companion
 // took from the DDT database, written into signals like any other. A row is a
 // request (<= 7 bytes, one frame), its ECU, its pace, and how to cut one value
-// out of the raw reply; the database itself stays in Companion. The rows belong
-// to the car (the car document's `watch` section, cfg/CarFile). The board
+// out of the raw reply; the database itself stays in Companion. The board
 // polls none of them since 2.0 (the app does): the firmware never runs Watch,
 // the host tests do.
 //

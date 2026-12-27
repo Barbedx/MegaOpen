@@ -56,7 +56,7 @@ namespace Cfg
             // v6 -> v7 (audit step 6b): the driving reminders are formula rows
             // in the car file (Vehicle::FormulaSet::noLights / handbrake), not
             // C++ with two speeds in Settings › Reminders. The speeds go to
-            // the car file's rows (carry: CarFile::upgrade, the same boot) and
+            // the caller (carry; the car file that took them is gone since 2.0) and
             // the keys go.
             void toV7(Store& s, Carry& c)
             {

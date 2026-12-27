@@ -10,7 +10,7 @@
 //   OFF     nothing (the field reads as absent: its message leaves it out)
 // Fields and signals are Vehicle::Sig ids (the RAV4 fields are Sigs today).
 //
-// Pure: env:native tests it. CarFile reads and writes it, the emitter's config
+// Pure: env:native tests it. The emitter's config
 // carries a copy (Canbox::HuConfig); the image has no override
 // (cfg/CarDefaults.h).
 namespace Canbox

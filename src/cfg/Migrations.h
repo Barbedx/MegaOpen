@@ -68,8 +68,8 @@ namespace Cfg
         // What a step took out of NVS for a place outside it, handed on by
         // the boot (main.cpp) and used there the same boot.
         struct Carry {
-            // v7: Settings › Reminders' speeds, km/h (0 = off), for the car
-            // file's reminder rows (CarFile::upgrade); -1 = not stored.
+            // v7: Settings › Reminders' speeds, km/h (0 = off), for the
+            // reminder rows (the car file that took them is gone since 2.0); -1 = not stored.
             int16_t lightsKmh = -1, brakeKmh = -1;
         };
 

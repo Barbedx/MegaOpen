@@ -1,5 +1,8 @@
 # Rules: one event mechanism for alerts, reminders and the head unit (1.7)
 
+> The car file (`src/cfg/CarFile`, `/cfg/car.json`) and its editor are gone since 2.0: the
+> rules, formulas and rows are built into the image (`src/cfg/CarDefaults.h`).
+
 Status: **plan, waiting for the owner's answers** (2026-10-28, "Open questions"
 at the end). Target: 1.7.0. Owner's ask: "not hardcoded; defaults are rows
 that can be edited later; consistent; like Home Assistant automations; the

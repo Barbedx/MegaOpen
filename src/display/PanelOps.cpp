@@ -69,7 +69,6 @@ namespace MegaOpen
             case Op::NavStreet:      return "pane/street";
             case Op::MenuRow:        return "menu/row";
             case Op::PictureText:    return "pane/rows";
-            case Op::Raw:            return "raw";
             case Op::Screen:         return "screen";
         }
         return "?";
@@ -89,7 +88,6 @@ namespace MegaOpen
             case Op::SelectButton:
             case Op::InfoPopup:
             case Op::PictureText:
-            case Op::Raw:
                 return true;
             default:
                 return false;
@@ -173,12 +171,6 @@ namespace MegaOpen
     {
         Req r; r.op = Op::TextStyled; copyStr(r.a, text);
         r.p[0] = icon; r.p[1] = srcIcon; r.p[2] = fmt; r.p[3] = iconBank2;
-        return accepted(submit(r));
-    }
-
-    bool PanelOps::postRaw(uint16_t funcId, const uint8_t* data, uint16_t len)
-    {
-        Req r; r.op = Op::Raw; r.u16 = funcId; r.img = data; r.len = len;
         return accepted(submit(r));
     }
 
@@ -343,18 +335,9 @@ namespace MegaOpen
                                         r.p[0], r.p[1] == 0xFF ? 0 : r.p[1]);
                 break;
             }
-            // Any message, as given: a short one through the queue, a long one
-            // (the 302-byte nav screen) through the long-payload pool. Both copy
-            // the bytes at the call; an id that is not a registered function
-            // comes back UnknownFunc.
             case Op::Screen:
                 if (!_carminat || !r.img) { res = affa::Submitted::refused(affa::Result::NotSupported); break; }
                 res = Screen::apply(*_carminat, *reinterpret_cast<const Screen::Call*>(r.img));
-                break;
-            case Op::Raw:
-                if (!r.img || !r.len) { res = affa::Submitted::refused(affa::Result::BadArgument); break; }
-                res = r.len <= AFFA_MAX_PAYLOAD ? d.enqueue(r.u16, r.img, (uint8_t)r.len)
-                                                : d.enqueueExternal(r.u16, r.img, r.len);
                 break;
             // The pane: copied into the library's pool at the call. Picture
             // only (mode 0) when r.a is empty and there is no number.

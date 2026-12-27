@@ -6,8 +6,8 @@
 #include "../utils/UiList.h"
 #include "../utils/PsArray.h"
 
-// The decode map: what the car task loads into CanDecode (staged, no reboot),
-// and what CarFile reads and writes (by signal name). Portable and native-tested (test_decode).
+// The decode map: what the car task loads into CanDecode (staged, no reboot).
+// Portable and native-tested (test_decode).
 //
 // A signal is bound one of three ways:
 //   can    one or more CanDecode rows (the extraction in CanDecode.h);
@@ -95,7 +95,7 @@ namespace Vehicle
         void sortRows();
     };
 
-    // The `can` object of /api/map and the car file: one writer, one reader.
+    // The `can` object of /api/map: one writer, one reader.
     namespace DecodeJson
     {
         // {"id":"0x354","byte":0,"len":2,"shift":0,"mask":"FFFF","mul":1,
