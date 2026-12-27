@@ -117,11 +117,3 @@ private fun <P> EntryList(
         }
     }
 }
-
-/** A page not built yet: the line «ще не перенесено». */
-@Composable
-fun NotMovedYet() {
-    Box(Modifier.fillMaxSize().padding(Dimens.Pad), contentAlignment = Alignment.Center) {
-        Text(stringResource(R.string.shell_not_moved), color = Palette.InkDim, fontSize = Dimens.Body)
-    }
-}

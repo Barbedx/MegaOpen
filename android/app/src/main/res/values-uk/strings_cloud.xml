@@ -9,7 +9,6 @@
     <string name="cl_conn">Підключення</string>
     <string name="cl_conn_ready">Готово, ще нічого не надіслано</string>
     <string name="cl_last_ok">Працює, останній файл %1$s тому</string>
-    <string name="cl_ago">%1$s тому</string>
     <string name="cl_never">ще нічого не надіслано</string>
     <string name="cl_repo">Репозиторій</string>
     <string name="cl_repo_hint">власник/назва</string>

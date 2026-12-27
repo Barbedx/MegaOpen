@@ -34,7 +34,6 @@
     <string name="ov_lamp_doors">Двері</string>
     <string name="ov_lamp_boot">Багажник</string>
     <string name="ov_lamp_lights">Світло</string>
-    <string name="ov_track">Трек</string>
     <string name="pg_intake">Впуск</string>
     <string name="pg_oil">Олива</string>
     <string name="pg_throttle">Газ</string>
@@ -57,7 +56,4 @@
     <string name="unit_dps">°/с</string>
     <string name="unit_w">Вт</string>
     <string name="unit_wm2">Вт/м²</string>
-    <string name="pg_engine">Мотор</string>
-    <string name="pg_trip">Поїздка й динаміка</string>
-    <string name="pg_main">Головне</string>
 </resources>

@@ -74,9 +74,6 @@ class CompareView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     /** Drops the pictures not drawn yet (their callbacks are never called). */
     fun cancelThumbs() = tiles.thumbs.cancel()
-
-    /** Pictures waiting or being drawn. */
-    val thumbsPending: Int get() = tiles.thumbs.pending
 }
 
 /** [CompareView]'s tile B and the thumbnails, hooked into its car's loop. */

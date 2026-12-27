@@ -9,7 +9,6 @@
     <string name="cl_conn">Connection</string>
     <string name="cl_conn_ready">Ready, nothing sent yet</string>
     <string name="cl_last_ok">Working, the last file %1$s ago</string>
-    <string name="cl_ago">%1$s ago</string>
     <string name="cl_never">nothing sent yet</string>
     <string name="cl_repo">Repository</string>
     <string name="cl_repo_hint">owner/name</string>

@@ -335,8 +335,6 @@ class Poller(
         return true
     }
 
-    fun setClimSession(on: Boolean) = save(_config.value.copy(climSession = on))
-
     private fun save(c: PollConfig) {
         _config.value = c
         runCatching {

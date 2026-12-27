@@ -34,7 +34,6 @@
     <string name="ov_lamp_doors">Doors</string>
     <string name="ov_lamp_boot">Boot</string>
     <string name="ov_lamp_lights">Lights</string>
-    <string name="ov_track">Track</string>
     <string name="pg_intake">Intake</string>
     <string name="pg_oil">Oil</string>
     <string name="pg_throttle">Throttle</string>
@@ -57,7 +56,4 @@
     <string name="unit_dps">°/s</string>
     <string name="unit_w">W</string>
     <string name="unit_wm2">W/m²</string>
-    <string name="pg_engine">Engine</string>
-    <string name="pg_trip">Trip and dynamics</string>
-    <string name="pg_main">Main</string>
 </resources>
