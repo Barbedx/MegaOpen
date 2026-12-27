@@ -115,7 +115,6 @@ namespace Board
     inline constexpr int8_t PIN_CAN2_INT  = 8;
 
     // Unlike 34-39 on the DevKit, every S3 pin has an internal pull-up.
-    inline constexpr bool   KNOB_PULLUPS = true;
 
 #else   // ---- ESP32 DevKit V1 (classic WROOM-32) — the proven board ----------
 
@@ -192,7 +191,6 @@ namespace Board
     // No pot on this board: analogRead() on a button pin would re-mux it to the ADC.
     inline constexpr int8_t PIN_KNOB_POT = -1;
     inline constexpr int8_t PIN_KNOB_LED = 13;
-    inline constexpr bool   KNOB_PULLUPS = false;
     // Knobs on GPIOs, not an I2C expander (see the T-2CAN branch).
     inline constexpr bool    KNOBS_I2C = false;
     inline constexpr int8_t  PCF_BIT_S1  = -1, PCF_BIT_S2  = -1, PCF_BIT_KEY  = -1;
@@ -237,7 +235,7 @@ namespace Board
     }
 #endif
 
-    // Per-pin internal pull-up availability (KNOB_PULLUPS is board-wide).
+    // Per-pin internal pull-up availability.
     // ESP32 34-39 have none.
     inline constexpr bool hasPullup(int p) {
 #if MEGAOPEN_BOARD_T2CAN

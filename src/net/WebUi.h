@@ -308,12 +308,6 @@ private:
     // `extra`: the caller's own refusals, listed with the registry's.
     int settingsPost(JsonObjectConst d, bool dry, bool file, String& out, const char*& type,
                      const Cfg::SettingsJson::Errors* extra = nullptr);
-#if FEATURE_KNOBS
-    // The knob configuration as JSON, both ways.
-    void knobsJson(const Knobs::Config& c, JsonObject out) const;
-    uint16_t knobsFromJson(JsonVariantConst in, Knobs::Config& c,
-                           Cfg::SettingsJson::Errors* err = nullptr) const;
-#endif
 #if FEATURE_DISPLAY_CAN
     // The newest settings (applied or not), for a reader; false when busy.
     bool mediaSettings(App::Ui::MediaSettings& out) const;
