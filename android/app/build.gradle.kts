@@ -8,10 +8,12 @@ val fwVersion: String = run {
     val v = rootProject.file("../src/Version.h").readText()
     Regex("""#define MEGAOPEN_VERSION "([0-9.]+)"""").find(v)?.groupValues?.get(1) ?: "0.0.0"
 }
-val code: Int = fwVersion.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
 // The release tag this APK is built for (release.yml sets RELEASE_TAG; "" for a
 // local build): an APK put on by hand still knows it is an rc and sees the next.
 val releaseTag: String = providers.environmentVariable("RELEASE_TAG").getOrElse("")
+// 2.1.0-rc2 -> 2010002, a build with no rc -> 2010099: each rc over the one before, the final over all.
+val code: Int = fwVersion.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c } * 100 +
+    (Regex("""-rc(\d+)$""").find(releaseTag)?.groupValues?.get(1)?.toInt() ?: 99)
 
 // The few things a fork changes, in one place (docs/design/companion-app.md).
 val releasesRepo = "Barbedx/MegaOpen"
