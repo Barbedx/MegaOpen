@@ -17,6 +17,9 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-27 (#555, #468): before the next board firmware is released, check on a board** updated from 2.0.15: the owner's own
+  signals and the rows of the «Car» screen are still there (`SIG_USER_0` moved down by 6 when `SIG_DDT_0..5` went; the rows are stored
+  by name, `carSigN0..2`, so they should be), and the «Firmware» row in the panel menu's Service shows on the real display. Neither seen on hardware yet.
 - **2026-12-27 (#555): code with no caller in the product, left in: the owner decides.** Astra's review says "remove"
   to all but the `save*` and the constants. (1) Display wrappers, 0 callers: `PanelOps::postTime/postMenu/postHighlight/postConfirmBox/postInfoPopup/postMessageBox/postSelectButton/postTextStyled/postKey/postAbort`,
   `Ui::splashNow/noteManualClock/queueNotice`. (2) The editors' way in, 0 callers: `KeyPath` `gestureCfg/resMapCfg/resLearnReq/affaCfg/keyLast`,
