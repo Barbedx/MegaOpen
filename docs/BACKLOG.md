@@ -17,6 +17,20 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-27 (#468): the board's version cannot be shown in the panel menu's Service group from Companion.** The
+  board draws that menu itself (`src/ui/MenuEngine.cpp` `build()`/`item()`, `src/app/PanelMenu.cpp`); no message of the
+  MO link carries a menu row (SIG_SET takes only numbers of known signals, shown under «Live data»; a `Str` setting
+  is not `F_MENU`). It needs firmware: a read-only row in Service with `MEGAOPEN_VERSION` (`src/Version.h`) and, for the
+  protocol, `PROTO` (`src/link/LinkSession.h`), a test in `test_menu`. The board always knows its own version, so nothing stale can show.
+- **2026-12-27 (#555): code with no caller in the product, left in (a doubt each).**
+  Without any caller: `PanelOps::postTime/postMenu/postHighlight/postConfirmBox/postInfoPopup/postMessageBox/postSelectButton/postTextStyled/postRaw/postKey/postAbort`,
+  `Ui::splashNow/noteManualClock/queueNotice` (display features); `KeyPath` `gestureCfg/resMapCfg/resLearnReq/affaMap/affaKeys/affaCfg/keyLast/engineEvents`,
+  `Config::saveKeyMap/saveAffaMap/savePaneBits/saveResMap/saveHuSend`, `Car::ruleSet/ruleLive/formulaSet/testRule`,
+  `Hu::sendNowWait` with its request channel, `CanSniffer::requestBaseline`, `ResistiveKeySink::liveOhms`, `ResistiveMap::usedMasks`
+  (the editors' way in: the stored maps have no writer now, but Config still reads them); `MediaInfo` queue / shuffle / repeat
+  fields; `Migrations::Carry` (only its test reads it). Called by tests only: `Cfg::CarFile` get/put/upgrade, `CapFormat` encode/decode,
+  `Vehicle` `setDdtSignal/setDiagPeriodMs`, `ResistiveMap::autoAssign`, `Rav4Emitter` setters and more. `AGENTS.md` is an old copy of
+  CLAUDE.md. `tools/benchsim.py test` expects the board to poll the ECUs itself (the app does since F4).
 - **2026-12-25 — The 3D town, known gaps** (`CityWorld.kt`): bridges and flyovers lie flat on the ground; the
   carriageway's width goes by the road's class, the map's file has no lanes. Speed, memory and heat on the DUDU not measured.
 - **2026-12-25 — The PC viewer (`tools/ccview`) does not know the graphics waves**: no own materials (paint, road,
