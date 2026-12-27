@@ -49,9 +49,6 @@ struct UiField {
     const char* hint;
 };
 
-constexpr UiField uiText(const char* n, const char* label, int32_t max)
-{ return UiField{n, label, nullptr, 0, max, 0, false, nullptr}; }
-
 constexpr UiField uiNum(const char* n, const char* label, int32_t min, int32_t max,
                         uint16_t step = 0, const char* hint = nullptr)
 { return UiField{n, label, nullptr, min, max, step, true, hint}; }

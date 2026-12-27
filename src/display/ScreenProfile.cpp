@@ -512,7 +512,6 @@ namespace MegaOpen
         }  // namespace
 
         // ---- names ------------------------------------------------------------------
-        const char* modeId(Mode m) { return (uint8_t)m < (uint8_t)Mode::_Count ? row(m).id : "?"; }
 
         const char* fnName(Fn f)
         {

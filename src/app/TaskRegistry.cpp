@@ -63,15 +63,6 @@ namespace App
 
         const TaskEntry* at(int i) { return (i >= 0 && i < g_n) ? &g_e[i] : nullptr; }
 
-        bool criticalAlive(uint32_t nowMs, uint32_t maxAgeMs, const char** late)
-        {
-            // The rule itself is in TaskAge.h, host-tested.
-            const int i = firstLateCritical(g_e, g_n, nowMs, maxAgeMs);
-            if (i < 0) return true;
-            if (late) *late = g_e[i].name;
-            return false;
-        }
-
         void newWindow()
         {
             const int n = g_n;

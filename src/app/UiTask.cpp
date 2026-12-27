@@ -151,7 +151,6 @@ namespace App
             uint16_t                       s_sceneSeqSeen = 0, s_pokeSeqSeen = 0;
             Snapshot<UiStatus>             s_status;
             Mirror<MegaOpen::MediaScreen>  s_mediaMirror;
-            Mirror<MegaOpen::MediaPane>    s_paneMirror;
             uint32_t s_busyWinUs = 0;
 
             // ---- the box screens' view of the car (BoxPages::Car) ---------------------
@@ -1285,7 +1284,6 @@ namespace App
                 // Copies for other tasks (the status reads the rows). A reader
                 // holding one only delays its refresh to the next pass.
                 s_mediaMirror.publish(g_media3);
-                s_paneMirror.publish(g_pane);
             }
 
             // The [ui] line: this task's own window. mediaBusy = passes that found
@@ -1536,7 +1534,6 @@ namespace App
         Staged<PaneBits>&                    paneBits()    { return s_paneBits; }
         const Snapshot<UiStatus>&            status()      { return s_status; }
         const Mirror<MegaOpen::MediaScreen>& mediaMirror() { return s_mediaMirror; }
-        const Mirror<MegaOpen::MediaPane>&   paneMirror()  { return s_paneMirror; }
 
         Words words()
         {

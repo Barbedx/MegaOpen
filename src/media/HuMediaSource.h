@@ -37,7 +37,6 @@ public:
     // its one periodic frame is the clock, once a minute: the timeout must
     // outlast that or the track drops between clock frames.
     void setLinkTimeoutMs(uint32_t ms) { _linkTimeoutMs = ms; }
-    uint32_t linkTimeoutMs() const { return _linkTimeoutMs; }
 
     // ---- the feed (the hu task) -----------------------------------------------
     // Every frame from the head unit: its liveness.

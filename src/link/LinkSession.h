@@ -110,7 +110,6 @@ namespace Link
 
         // ---- any task ----------------------------------------------------
         bool alive() const;                     // up, and a frame lately
-        bool helloDone() const { return _hello; }
         void stats(SessionStats& out) const;
 
     private:

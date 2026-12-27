@@ -287,7 +287,6 @@ namespace App
             extern uint16_t s_sceneSeqSeen, s_pokeSeqSeen;
             extern Snapshot<UiStatus> s_status;
             extern Mirror<MegaOpen::MediaScreen> s_mediaMirror;
-            extern Mirror<MegaOpen::MediaPane> s_paneMirror;
 
             // The [ui] line's window.
             extern uint32_t s_busyWinUs;
@@ -309,7 +308,6 @@ namespace App
             // UiProfile.cpp: a screen profile on the glass this pass (true: it
             // owns the glass, the firmware's screens below it stay off).
             bool   profileScreen(const MegaOpen::PanelStatus& ps, uint32_t now, bool listenOnly, bool busy);
-            bool   profileOn();   // a profile is on the glass
             // The right knob on a profile: its next (+1) or previous picture. False: no profile.
             bool   profilePicture(int8_t dir);
         }

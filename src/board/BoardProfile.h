@@ -226,8 +226,6 @@ namespace Board
         return ch == 0 ? RES_LEGS_CH0 : RES_LEGS_CH1;
     }
 
-    inline constexpr uint32_t HU_UART_BAUD = 38400;
-
 #if MEGAOPEN_BOARD_T2CAN
     // Any S3 GPIO this module bonds out (pull-ups everywhere): 0-18, 21, 38-48.
     inline constexpr bool s3Io(int p) {

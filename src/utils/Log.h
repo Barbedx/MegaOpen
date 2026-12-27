@@ -86,11 +86,8 @@ namespace Log {
     // Per-tag thresholds, the setting logTags ("hu=TRC knobs=DBG"); false on a
     // bad spec (nothing changes). LogTags.h.
     bool setTagSpec(const char* spec);
-    const char* tagSpec();
-    // The tags seen this boot, with their override (LogTags::NONE: global).
-    uint8_t     tagCount();
+    // A tag seen this boot, by index.
     const char* tagName(uint8_t i);
-    uint8_t     tagOverride(uint8_t i);
 
     // The lowest level a sink takes; a line goes to it when it passed its
     // tag's threshold AND its level is at most the sink's.

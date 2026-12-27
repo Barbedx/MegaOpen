@@ -134,7 +134,6 @@ namespace Canbox
 
         // Negate steering before clamping (head unit code) or not (vendor spec).
         void setSteeringInverted(bool inv) { _t.steerInvert = inv ? 1 : 0; }
-        bool steeringInverted() const { return _t.steerInvert != 0; }
 
         // Per-message schedule switch, for taking a pinned message off the
         // wire. sendNow() ignores it.

@@ -45,8 +45,6 @@ namespace MegaOpen
         enum class Anim : uint8_t { Static, Left, Right, Ping };
         enum class Blend : uint8_t { Copy, Or, Xor, And };
 
-        const char* modeId(Mode m);
-
         struct Line {
             char     text[utf8Cap(96)] = {0};
             Anim     anim = Anim::Static;

@@ -85,6 +85,5 @@ namespace App
             }
         }
 
-        uint8_t gearPeaks(uint16_t* ratio, uint32_t* secs, uint8_t max) { return Own::peaks(ratio, secs, max); }
     }
 }

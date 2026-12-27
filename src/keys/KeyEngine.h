@@ -44,7 +44,6 @@ namespace Keys
         void setTiming(const Input::KeyDebouncer::Params& p);
         const Input::KeyDebouncer::Params& timing() const { return _deb.params(); }
         void setEncoderInverted(bool inv) { _enc.setInverted(inv); }
-        bool encoderInverted() const { return _enc.inverted(); }
 
         // One iteration: sweep the matrix and dispatch whatever came of it, or
         // hand it to the emit hook when one is set.

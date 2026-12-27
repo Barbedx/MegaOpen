@@ -42,13 +42,6 @@ static inline void appendHex(String& s, const uint8_t* b, uint8_t n)
     }
 }
 
-static inline bool paramBool(PsychicRequest* r, const char* name, bool dflt = false)
-{
-    if (!r->hasParam(name)) return dflt;
-    const String v = r->getParam(name)->value();
-    return v == "1" || v == "true" || v == "on";
-}
-
 // By value, not const char*: .c_str() of PsychicHttp's temporary String dangles
 // once the helper returns.
 static inline String paramStr(PsychicRequest* r, const char* name, const char* dflt = "")

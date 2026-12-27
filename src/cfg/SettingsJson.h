@@ -90,6 +90,5 @@ namespace Cfg
 
         enum class FileCheck : uint8_t { Ok, NotAConfig, Newer, Older };
         FileCheck checkFile(JsonObjectConst f);
-        const char* fileCheckText(FileCheck c);
     }
 }

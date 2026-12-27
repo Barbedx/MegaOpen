@@ -16,7 +16,6 @@ namespace Input
         // Quarter steps per mechanical click: 4 (EC11), 2 (half-cycle parts) or 1
         // (report every edge — for a part with no detents at all).
         void setPulsesPerDetent(uint8_t n) { _ppd = (n == 1 || n == 2) ? n : 4; _acc = 0; }
-        uint8_t pulsesPerDetent() const { return _ppd; }
 
         void setInverted(bool inv) { _inverted = inv; }
         bool inverted() const { return _inverted; }

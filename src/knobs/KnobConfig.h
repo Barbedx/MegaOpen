@@ -120,10 +120,6 @@ namespace Knobs
         // ---- the encoders. Index 0 is the right knob, 1 the left ---------------
         Enc      enc[ENCODERS];
 
-        // Legacy accessor: means the right knob.
-        bool&    encEnabled()        { return enc[ENC_RIGHT].enabled; }
-        bool     encEnabled()  const { return enc[ENC_RIGHT].enabled; }
-
         // ---- left: potentiometer (RETIRED, kept so an old blob still loads) ----
         PotMode  potMode     = PotMode::Off;
         bool     potInverted = false;

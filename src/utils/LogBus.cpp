@@ -47,7 +47,6 @@ namespace LogBus
         uint32_t     g_droppedSaid = 0;   // the drop count last written to the sinks
 
         // flushAndWait(): asked by any task, done by this one.
-        void (*volatile g_onFlush)() = nullptr;
         volatile bool     g_flushReq = false;
         SemaphoreHandle_t g_flushDone = nullptr;
 
@@ -101,8 +100,6 @@ namespace LogBus
                 drainAll(buf);
                 if (g_flushReq) {
                     g_flushReq = false;
-                    void (*f)() = g_onFlush;
-                    if (f) f();
                     if (g_flushDone) xSemaphoreGive(g_flushDone);
                 }
                 const WakeHook h = g_wake;
@@ -182,8 +179,6 @@ namespace LogBus
         LogQ::setWake(g_task);
     }
 
-    void onFlush(void (*fn)()) { g_onFlush = fn; }
-
     bool flushAndWait(uint32_t timeoutMs)
     {
         if (!g_task || !g_flushDone) return false;
@@ -192,8 +187,6 @@ namespace LogBus
             char buf[MAX_LINE + 1];
             Log::drainQueued();
             drainAll(buf);
-            void (*f)() = g_onFlush;
-            if (f) f();
             return true;
         }
         xSemaphoreTake(g_flushDone, 0);   // a stale give from an earlier timeout

@@ -35,8 +35,8 @@ namespace MegaOpen { class PanelOps; }
 //   * other tasks ask (armPopup, requestScene, postHuClock, queueNotification,
 //     mediaChanged, splashNow);
 //   * the web edits settings() (a Staged<MediaSettings>, applied here with a
-//     try-take) and reads copies: status() for the counters, mediaMirror() and
-//     paneMirror() for the screen and the pane, refreshed every pass.
+//     try-take) and reads copies: status() for the counters, mediaMirror()
+//     for the screen, refreshed every pass.
 namespace App
 {
     namespace Ui
@@ -183,7 +183,6 @@ namespace App
         Staged<PaneBits>&                        paneBits();
         const Snapshot<UiStatus>&                status();
         const Mirror<MegaOpen::MediaScreen>&     mediaMirror();
-        const Mirror<MegaOpen::MediaPane>&       paneMirror();
 
         // The screen's settings in Cfg (the registry's AP_UI entries) staged
         // for this task as a whole: the now-playing screen, layout, style,

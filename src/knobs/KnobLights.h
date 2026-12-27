@@ -28,7 +28,6 @@ namespace Knobs
         // The app's colours (LEDS, mo-protocol-2.0.md §14) over the board's own
         // for their duration; the knob task only.
         void setOverride(const LedCmd& c, uint32_t nowMs) { _ovr.set(c, nowMs); }
-        void clearOverride() { _ovr.clear(); }
         bool overridden(uint8_t zone, uint32_t nowMs) const { return _ovr.active(zone, nowMs); }
 
         // Overrides Config::brightness — the pot as a dimmer.

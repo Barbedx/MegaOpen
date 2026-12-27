@@ -35,10 +35,6 @@ using Canbox::TargetView;
 
 namespace
 {
-    constexpr uint32_t TEST_MS      = 30000;
-    constexpr uint8_t  MAX_EDITS    = 16;
-    constexpr uint32_t APPLY_WAIT_MS = 300;
-
     using Edit = Vehicle::DecodeEdit;
 
     // snprintf's count, cut to what is in the buffer.

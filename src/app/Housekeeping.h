@@ -24,8 +24,6 @@ namespace App
             // Every 10 s, after [win] and [task]: the heartbeat lines that have
             // no other owner.
             void (*beat)(uint32_t nowMs) = nullptr;
-            // Once a minute, and on the first pass.
-            void (*beatSlow)(uint32_t nowMs) = nullptr;
             // At each new [win] minimum: what was going on (the CTX_* bits),
             // for `[win] ... at=<ms> ctx=http`. Plain reads of flags and counters only:
             // it runs on the esp_timer task, in the heap sampler.

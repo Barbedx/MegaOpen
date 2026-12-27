@@ -250,15 +250,5 @@ namespace Cfg
             if (v < SCHEMA) return FileCheck::Older;
             return FileCheck::Ok;
         }
-
-        const char* fileCheckText(FileCheck c)
-        {
-            switch (c) {
-                case FileCheck::Ok:         return "";
-                case FileCheck::NotAConfig: return "file_foreign";   // not a MegaOpen settings file
-                case FileCheck::Newer:      return "file_newer";     // schema too new: update the board first
-                default:                    return "file_older";     // too old for this firmware to read
-            }
-        }
     }
 }

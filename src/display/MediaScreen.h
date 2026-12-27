@@ -33,7 +33,6 @@ namespace MegaOpen
         static constexpr uint8_t LAYOUT_COUNT = 4;
 
         static bool sharesWithPane(Layout l) { return l == Layout::Info || l == Layout::Text; }
-        static uint8_t rowsFor(Layout l) { return l == Layout::Text ? 1 : 3; }
         // setText: the panel draws its own clock beside the row.
         static bool panelClock(Layout l) { return l == Layout::Text; }
 

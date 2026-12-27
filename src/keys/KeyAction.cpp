@@ -68,24 +68,6 @@ namespace Keys
         }
     }
 
-    // Row i is the class 1 << i.
-    static const UiName kClasses[CLASS_BITS] = {
-        {"transport", nullptr},
-        {"volume",    nullptr},
-        {"phone",     nullptr},
-        {"ui",        nullptr},
-    };
-
-    static int classIndex(uint8_t bit) {
-        for (uint8_t i = 0; i < CLASS_BITS; ++i) if (bit == (1u << i)) return i;
-        return -1;
-    }
-
-    const char* classTitle(uint8_t bit) {
-        const int i = classIndex(bit);
-        return i < 0 ? "?" : kClasses[i].name;
-    }
-
     Action fromName(const char* s) {
         if (!s) return Action::None;
         for (uint8_t i = 0; i < static_cast<uint8_t>(Action::_Count); ++i) {

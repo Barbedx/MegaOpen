@@ -50,11 +50,9 @@ namespace LogBus
     void onWake(WakeHook h);
 
     // For a reboot (app/LogSetup's shutdown handler): wakes the LogBus task to
-    // drain the ring through every sink and then run the onFlush() hook, if
-    // set, and waits for it. Only the LogBus task ever runs a
+    // drain the ring through every sink and waits for it. Only the LogBus task ever runs a
     // sink. Gives up after timeoutMs (false): a reboot must not hang on its log.
     bool flushAndWait(uint32_t timeoutMs);
-    void onFlush(void (*fn)());
 
     // Lines lost to a full ring since boot. The sinks also get a
     // "[log] N line(s) dropped" line before the next record after a loss.

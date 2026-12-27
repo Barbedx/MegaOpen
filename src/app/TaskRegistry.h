@@ -7,7 +7,7 @@
 // from a starved or hung one (docs/design/event-tasks.md, Step 1):
 //
 //   lastAliveMs  when its loop last came round. A critical task more than 2 s
-//                stale counts as hung (criticalAlive).
+//                stale counts as hung (firstLateCritical, TaskAge.h).
 //   wakes        how many times its loop has run since boot.
 //   busyMaxUs    the longest single pass this heartbeat window.
 //
@@ -45,10 +45,6 @@ namespace App
 
         int              count();
         const TaskEntry* at(int i);
-
-        // Every critical task beat within maxAgeMs. On false, *late names the
-        // first one that did not.
-        bool criticalAlive(uint32_t nowMs, uint32_t maxAgeMs, const char** late = nullptr);
 
         // The heartbeat, after reading busyMaxUs: start a new window.
         void newWindow();

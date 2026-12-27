@@ -35,7 +35,6 @@ namespace Keys
 
     affa::Key AffaMap::keyAt(uint8_t i) { return kKeys[i < KEYS ? i : 0]; }
     const char* AffaMap::keyName(uint8_t i) { return i < KEYS ? kKeyNames[i].id : "?"; }
-    const char* AffaMap::keyTitle(uint8_t i) { return i < KEYS ? kKeyNames[i].name : "?"; }
 
     void AffaMap::loadDefaults()
     {

@@ -72,10 +72,7 @@ namespace Log
         portEXIT_CRITICAL(&g_tagMux);
         return ok;
     }
-    const char* tagSpec()              { return g_tags.spec(); }
-    uint8_t     tagCount()             { return g_tags.count(); }
     const char* tagName(uint8_t i)     { return g_tags.name(i); }
-    uint8_t     tagOverride(uint8_t i) { return g_tags.override_(i); }
 
     void setSinkLevel(Sink s, LogLevel lvl)
     {

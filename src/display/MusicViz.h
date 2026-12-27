@@ -118,7 +118,6 @@ namespace MegaOpen
         }
 
         bool beat() const { return _beat; }       // the last feed was a beat
-        uint8_t punch() const { return _punch; }  // 255 on a beat, decaying
         uint32_t beats() const { return _beats; }
 
         // ---- helpers, public for the tests ----

@@ -26,7 +26,7 @@ namespace Vehicle { class State; }
 //     opt-ins are the app's per-block switches); anything else, and every ELM
 //     session, only while the adapter is on (NVS "diag/obd", off by default);
 //     else refused obd_off. An ECU the app
-//     asked within OBD_HOLD_MS is left alone by our read; normal mode is kept
+//     asked within Sched's APP_HOLD_MS is left alone by our read; normal mode is kept
 //     OBD_TX_HOLD_MS after its last request.
 //   * the engine stop-frame (NVS "diag/eng", on by default): `17 FF 00` to
 //     0x7E0 when the engine ECU raises its fault flags (src/diag/EngStop.h),
@@ -53,10 +53,8 @@ namespace App
         // ---- any task: the switches (saved to NVS; nullptr or a refusal code) ------
         // The stop-frame; on also clears a latched bus fault.
         const char* setEng(bool on);
-        bool engOn();
         // The adapter. The modify tier needs obdArm(): OBD_ARM_MS, and the
         // car standing, both when arming and on each request.
-        constexpr uint32_t OBD_HOLD_MS = 10000;
         constexpr uint32_t OBD_TX_HOLD_MS = 30000;
         constexpr uint32_t OBD_ARM_MS = 600000;
         const char* setObd(bool on);

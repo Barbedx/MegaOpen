@@ -26,9 +26,6 @@ namespace MegaOpen
 {
     const char* releaseTag();
     const char* buildId();
-    // PlatformIO's env this image was built as ("t2can"). Stamped the same way
-    // as buildId().
-    const char* envName();
     // WHICH BOOT this is: the NVS boot counter, the N of the log's "[boot]
     // ... boots=N". Set once at boot (App::Boot::logReason); also in HELLO and
     // /api/status, so a report can name the boot.

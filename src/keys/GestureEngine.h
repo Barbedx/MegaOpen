@@ -155,8 +155,6 @@ namespace Keys
         uint32_t fired() const     { return _fired; }
         uint32_t swallowed() const { return _swallowed; }
         uint32_t replayed() const  { return _replayed; }
-        // Bit per Action currently held.
-        uint32_t downMask() const  { return _down; }
         uint8_t  progress(uint8_t i) const;
 
 

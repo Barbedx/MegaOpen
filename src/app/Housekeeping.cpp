@@ -173,7 +173,6 @@ namespace App
                     if (!slowDone || (uint32_t)(now - slowAt) >= SLOW_MS) {
                         slowDone = true;
                         slowAt = now;
-                        if (s_h.beatSlow) s_h.beatSlow(now);
 #if HEAP_SENTINEL
                         LOGI("heap", "sentinel: %u walks, the longest %u us", (unsigned)HeapSentinel::checks(), (unsigned)HeapSentinel::maxUs());
 #endif

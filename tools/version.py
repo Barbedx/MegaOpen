@@ -65,8 +65,6 @@ else:
             return node
         defines = list(env.get("CPPDEFINES", []))
         defines.append(("MEGAOPEN_BUILD", env.StringifyMacro(BUILD)))
-        # MEGAOPEN_ENV: src/Version.h envName().
-        defines.append(("MEGAOPEN_ENV", env.StringifyMacro(env["PIOENV"])))
         # The release workflow's tag (vX.Y.Z or vX.Y.Z-rcN): the image knows
         # which rc it is (src/Version.h releaseTag). Anything else: none.
         tag = os.environ.get("RELEASE_TAG", "")

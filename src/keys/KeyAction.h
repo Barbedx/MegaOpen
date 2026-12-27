@@ -73,7 +73,6 @@ namespace Keys
 
     // Encoder phases are CLASS_NONE: matrix positions, never events.
     uint8_t classOf(Action a);
-    const char* classTitle(uint8_t bit);     // single bit -> its name
 
     inline constexpr bool isVolume(Action a) {
         return a == Action::VolUp || a == Action::VolDown;

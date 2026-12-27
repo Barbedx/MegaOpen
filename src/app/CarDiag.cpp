@@ -404,7 +404,6 @@ namespace App
             LOGI("diag", "engine stop-frame: %s", on ? "ON" : "off");
             return nullptr;
         }
-        bool engOn() { return s_engOn.load(std::memory_order_relaxed); }
 
         const char* setObd(bool on)
         {

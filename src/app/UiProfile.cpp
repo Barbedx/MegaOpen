@@ -277,8 +277,6 @@ namespace App
                 }
             }
 
-            bool profileOn() { return s_on; }
-
             bool profilePicture(int8_t dir)
             {
                 if (!s_on || !Screens::placed()) return false;

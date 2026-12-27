@@ -41,8 +41,6 @@ namespace Diag
         // renews its hold for good (the bench, 2026-12-15: Check Injection with
         // Companion's engine poll on, no 17 FF 00 in 45 s).
         void urgent() { if (!_app) _urgent = true; }
-        // Ours, another ECU for the next request; nothing while one waits.
-        void setPair(uint32_t tx, uint32_t rx) { if (!_app && _st != Status::Waiting) { _tx = tx; _rx = rx; } }
         // Our port's reply room, given after construction (CarDiag puts it in PSRAM).
         void setRoom(uint8_t* room, uint16_t cap) { if (!_app && _st != Status::Waiting) { _room = room; _cap = cap; } }
         Port(const Port&) = delete;
@@ -121,7 +119,6 @@ namespace Diag
         bool held(uint32_t ecu, uint32_t nowMs) const;
 
         bool quiet(uint32_t nowMs) const { return !_anyFrame || (uint32_t)(nowMs - _lastFrameMs) >= QUIET_MS; }
-        bool anyFrame() const { return _anyFrame; }
         uint32_t lastFrameMs() const { return _lastFrameMs; }
         bool transmitting() const { return _tx; }
         // Normal mode now, before a client's pass (its own "refused" when not):
