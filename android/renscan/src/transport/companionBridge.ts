@@ -5,7 +5,7 @@
  */
 import { BoardRefused, type BoardPort, type BoardStatus, type Outcome } from '../diag/boardLink';
 
-export const BRIDGE_VERSION = 4;
+export const BRIDGE_VERSION = 5;
 
 /** What Companion exposes. */
 export interface MODiag {
@@ -28,10 +28,8 @@ export interface MODiag {
   theme(): string;
   /** The block (request id, "7E0") the host wants opened now, '' none; asked once at start. */
   target(): string;
-  /** Does the host want every command offered (resets, configuration, the VIN write too)? */
+  /** Does the host want the commands offered (tests, resets, configuration, the VIN)? If not, the page only reads and clears faults. */
   commands(): boolean;
-  /** Does the host want the actuator tests offered? Neither: the page only reads and clears faults. */
-  actuators(): boolean;
   /** How many screens deep the page is (1: its home): the host's own Back leads back inside it. */
   nav(depth: number): void;
   /**

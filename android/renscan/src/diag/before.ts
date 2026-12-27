@@ -1,9 +1,12 @@
 /**
- * What a command is about to change, read before it goes and kept: the values the base ties to the
- * command (its data list), or, for the engine's reset of what it learned, the learned values.
+ * What a command is about to change, read before it goes, kept, and read again after it. Which values
+ * those are is the base's word: the data list of the command, the reading request with the same
+ * identifier as the write (`3B 81` -> `21 81`, `2E xxxx` -> `22 xxxx`) when the base has one, and the
+ * requests by which the base reads what the block's other commands of the same write change.
  */
-import type { DataRef, EcuDef } from '../db/ecuDef.ts';
+import type { Command, DataRef, EcuDef } from '../db/ecuDef.ts';
 import { readDataRef, requestsFor } from '../db/values.ts';
+import { BoardRefused } from './boardLink.ts';
 import type { EcuSession } from './session.ts';
 
 export interface BeforeRow {
@@ -15,9 +18,18 @@ export interface BeforeRow {
 
 export interface Before {
   at: string;
+  /** The first `own` are the command's own values, the rest is what else stands in the same answers. */
   rows: BeforeRow[];
-  /** Each request with the block's whole answer: what a value can be put back from. */
+  own: number;
+  /** Each request with the block's whole answer. */
   raw: Record<string, string>;
+}
+
+/** What to read before a command and after it. Nothing in it: the base does not say where to look. */
+export interface Touched {
+  refs: DataRef[];
+  own: number;
+  pages: string[];
 }
 
 /**
@@ -27,13 +39,24 @@ export interface Before {
  */
 const LEARNED: Record<string, string[]> = { '10088': ['ET051', 'PR096', 'PR097', 'PR112', 'PR090', 'PR144', 'ET089'] };
 
-/** The values to keep before `command`; none: the base names none (an actuator test, the faults). */
+const itemOf = (def: EcuDef, r: DataRef) =>
+  r.type === 'State' ? def.states[r.name] : r.type === 'Parameter' ? def.parameters[r.name] : r.type === 'Identification' ? def.identifications[r.name] : undefined;
+const codeOf = (def: EcuDef, r: DataRef): string => itemOf(def, r)?.codeMR ?? r.name;
+
+const requestsOfCommand = (def: EcuDef, c: Command): string[] =>
+  c.serviceIds.map((id) => def.services[id]?.startReq.toUpperCase() ?? '').filter((r) => r !== '');
+
+/** `3B81`, `2E1234`: what a write names; '' not a write by identifier. */
+export const writeId = (req: string): string => (/^3B/i.test(req) ? req.slice(0, 4) : /^2E/i.test(req) ? req.slice(0, 6) : '').toUpperCase();
+const readOf = (id: string): string => (id.startsWith('3B') ? `21${id.slice(2)}` : `22${id.slice(2)}`);
+
+/** The values the base ties to `command`; none: it names none (an actuator test, the faults). */
 export function changedBy(def: EcuDef, command: string): DataRef[] {
   const c = def.commands[command];
   if (!c) return [];
-  const own = c.datarefs.filter((r) => r.type === 'Parameter' || r.type === 'State' || r.type === 'Identification');
+  const own = c.datarefs.filter((r) => itemOf(def, r) !== undefined);
   if (own.length) return own;
-  if (!c.serviceIds.some((id) => /^11/.test(def.services[id]?.startReq ?? ''))) return [];
+  if (!requestsOfCommand(def, c).some((r) => r.startsWith('11'))) return [];
   const codes = LEARNED[def.info.name] ?? [];
   const find = (type: string, items: { name: string; codeMR: string }[]): DataRef[] =>
     items.filter((x) => codes.includes(x.codeMR)).map((x) => ({ name: x.name, type }));
@@ -42,22 +65,97 @@ export function changedBy(def: EcuDef, command: string): DataRef[] {
   );
 }
 
-const itemOf = (def: EcuDef, r: DataRef) =>
-  r.type === 'State' ? def.states[r.name] : r.type === 'Parameter' ? def.parameters[r.name] : def.identifications[r.name];
-const codeOf = (def: EcuDef, r: DataRef): string => itemOf(def, r)?.codeMR ?? r.name;
-
-/** `refs` read from the block now. A value that did not come is a row with an empty text. */
-export async function readBefore(session: EcuSession, refs: DataRef[], at: string): Promise<Before> {
-  const { def } = session;
-  const hex = await session.read(refs, { fresh: true });
-  const raw: Record<string, string> = {};
-  for (const req of requestsFor(def, refs)) {
-    const rsp = await session.link.request(req); // from the link's cache: just read
-    if (rsp && !rsp.startsWith('7F')) raw[req] = rsp;
+/** The requests that read what `command` writes; [] for a command that writes nothing by identifier. */
+export function pagesOf(def: EcuDef, command: string): string[] {
+  const c = def.commands[command];
+  if (!c) return [];
+  const ids = new Set(requestsOfCommand(def, c).map(writeId).filter((x) => x !== ''));
+  if (ids.size === 0) return [];
+  const known = new Set(Object.values(def.services).filter((s) => s.params.length === 0).map((s) => s.startReq.toUpperCase()));
+  const out = new Set([...ids].map(readOf).filter((r) => known.has(r)));
+  for (const o of Object.values(def.commands)) {
+    const theirs = new Set(requestsOfCommand(def, o).map(writeId).filter((x) => x !== ''));
+    if (theirs.size !== 1 || !ids.has([...theirs][0])) continue;
+    for (const r of requestsFor(def, o.datarefs)) out.add(r.toUpperCase());
   }
-  const rows = refs.map((ref) => {
+  return [...out];
+}
+
+export function touched(def: EcuDef, command: string): Touched {
+  const own = changedBy(def, command);
+  const pages = pagesOf(def, command);
+  const names = new Set(own.map((r) => `${r.type} ${r.name}`));
+  const refs = [...own];
+  const add = (type: string, items: { name: string; label: string; agcdRef: string }[]) => {
+    for (const x of items) {
+      const ref = { name: x.name, type };
+      const reqs = requestsFor(def, [ref]).map((r) => r.toUpperCase());
+      if (x.label && !x.agcdRef.endsWith('FF') && reqs.length && reqs.every((r) => pages.includes(r)) && !names.has(`${type} ${x.name}`)) refs.push(ref);
+    }
+  };
+  if (pages.length) {
+    add('Identification', Object.values(def.identifications));
+    add('State', Object.values(def.states));
+    add('Parameter', Object.values(def.parameters));
+  }
+  return { refs, own: own.length, pages };
+}
+
+/** `t` read from the block now. A value that did not come is a row with an empty text. */
+export async function readBefore(session: EcuSession, t: Touched, at: string): Promise<Before> {
+  const { def } = session;
+  const hex = await session.read(t.refs, { fresh: true });
+  const raw: Record<string, string> = {};
+  for (const req of new Set([...requestsFor(def, t.refs).map((r) => r.toUpperCase()), ...t.pages])) {
+    try {
+      const rsp = await session.link.request(req); // from the link's cache, when just read
+      if (rsp && !rsp.startsWith('7F')) raw[req] = rsp;
+    } catch (e) {
+      // The app never lets the key's secrets out: that answer is not kept, the rest is.
+      if (!(e instanceof BoardRefused && e.code === 'key_secret')) throw e;
+    }
+  }
+  const rows = t.refs.map((ref) => {
     const r = readDataRef(def, ref, { hex });
     return { code: codeOf(def, ref), label: r?.label || ref.name, text: r?.ok ? `${r.text} ${r.unit}`.trim() : '' };
   });
-  return { at, rows, raw };
+  return { at, rows, own: t.own, raw };
+}
+
+const plain = (s: string): string => s.toUpperCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/** Which value of the command's list the block has now: the one named as its state is; '' cannot say. */
+export function currentInput(c: Pick<Command, 'inputs'>, b: Before | null): string {
+  const now = (b?.rows ?? []).slice(0, b?.own ?? 0).map((r) => plain(r.text)).filter((x) => x !== '');
+  const hits = Object.entries(c.inputs).filter(([, label]) => now.includes(plain(label)));
+  return hits.length === 1 ? hits[0][0] : '';
+}
+
+export interface Verdict {
+  /** The block gives back what was written / something else / the base gives nothing to tell by. */
+  st: 'same' | 'differs' | 'unknown';
+  /** Values that are not what they were. */
+  changed: number;
+}
+
+/** What was written against what the block says after it. `sent`: the requests that went. */
+export function verify(c: Pick<Command, 'inputs'>, sent: string[], input: string, before: Before, now: Before): Verdict {
+  const changed = now.rows.filter((r, i) => r.text !== before.rows[i]?.text).length;
+  const say = (st: Verdict['st']): Verdict => ({ st, changed });
+  if (input) {
+    const got = currentInput(c, now);
+    if (got) return say(got === input ? 'same' : 'differs');
+  }
+  // A record written whole is read whole; only its own reading request says anything of it.
+  const writes = sent.filter((r) => writeId(r) !== '');
+  if (writes.length === 1) {
+    const id = writeId(writes[0]);
+    const data = writes[0].slice(id.length);
+    const rsp = now.raw[readOf(id)];
+    if (data && rsp) {
+      if (rsp.slice(id.length).startsWith(data)) return say('same');
+      if (id.startsWith('2E') || id === '3B81') return say('differs');
+    }
+  }
+  return say('unknown');
 }

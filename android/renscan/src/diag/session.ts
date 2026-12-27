@@ -93,7 +93,7 @@ export interface CommandResult {
   ok: boolean;
   /** The ECU was still at it when the asking ended: neither done nor refused. */
   running: boolean;
-  steps: { request: string; response: string; status: string }[];
+  steps: { request: string; response: string; status: string; ok: boolean }[];
 }
 
 const UDS_STATUS_BITS = [
@@ -111,6 +111,13 @@ const UDS_STATUS_BITS = [
 export function udsStatusBits(statusByte: string): string[] {
   const v = parseInt(statusByte, 16);
   return Number.isNaN(v) ? [] : UDS_STATUS_BITS.filter((_, i) => v & (0x80 >> i));
+}
+
+/** `service`'s request with `param` at the place the base gives it: not always the end (`3B0D` + value + `FFFF`). */
+export function requestWith(service: Pick<Service, 'startReq' | 'params'>, param: string): string {
+  if (service.params.length === 0) return service.startReq;
+  const pos = ((parseInt(service.params[0].pos, 10) || 1) - 1) * 2;
+  return service.startReq.slice(0, pos) + param + service.startReq.slice(pos);
 }
 
 /** VIN as hex followed by the Renault CRC (pyren's hex_VIN_plus_CRC). */
@@ -215,12 +222,8 @@ export class EcuSession {
     statuses: Record<string, string> = {},
     onReply?: (req: string, rsp: string, status: string) => void,
   ): Promise<{ response: string; status: string; last: string; done: boolean; running: boolean }> {
-    let cmd = service.startReq;
-    if (service.params.length > 0) {
-      if (service.params[0].type === 'DTC') param = this.curDtc;
-      const pos = ((parseInt(service.params[0].pos, 10) || 1) - 1) * 2;
-      cmd = cmd.slice(0, pos) + param + cmd.slice(pos);
-    }
+    if (service.params[0]?.type === 'DTC') param = this.curDtc;
+    const cmd = requestWith(service, param);
     const delay = (next: string) => (next.length > 1 ? parseInt(next, 10) || 0 : parseInt(service.delay, 10) || 0);
     let status = '';
     const note = (req: string, rsp: string) => {
@@ -582,7 +585,7 @@ export class EcuSession {
 
   /** Requests that will be sent, for the confirmation dialog. */
   preview(plan: CommandPlan, param: string): string[] {
-    return plan.services.map((s) => (s.params === 1 ? s.request + param : s.request));
+    return plan.services.map((s) => (s.params === 1 ? requestWith(this.def.services[s.id], param) : s.request));
   }
 
   async execCommand(plan: CommandPlan, param: string, onReply?: (req: string, rsp: string, status: string) => void): Promise<CommandResult> {
@@ -595,14 +598,15 @@ export class EcuSession {
       for (const ps of plan.services) {
         const s = this.def.services[ps.id];
         if (ps.params > 1) {
-          steps.push({ request: s.startReq, response: '', status: 'сервіси з кількома параметрами не підтримуються' });
+          steps.push({ request: s.startReq, response: '', status: 'сервіси з кількома параметрами не підтримуються', ok: false });
           ok = false;
           continue;
         }
         const r = await this.execService(s, ps.params === 1 ? param : '', false, plan.command.statuses, onReply);
-        steps.push({ request: ps.params === 1 ? s.startReq + param : s.startReq, response: r.last, status: r.status });
+        const done = r.done || (this.link.demo && !r.response);
+        steps.push({ request: ps.params === 1 ? requestWith(s, param) : s.startReq, response: r.last, status: r.status, ok: done });
         if (r.running) running = true;
-        if (!r.done && !(this.link.demo && !r.response)) ok = false;
+        if (!done) ok = false;
       }
     });
     this.link.clearCache();
