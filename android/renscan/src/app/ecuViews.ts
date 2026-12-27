@@ -11,6 +11,7 @@ import { DemoLink, negativeText } from '../diag/link';
 import { canTarget, isoTarget, type Car, type CarEcu, saveCar } from '../diag/scan';
 import { WATCH_NO, watchAsk, watchedAs, type WatchAsk } from '../diag/watch';
 import { demoShape, EcuSession, encodeParam, faultCount, parseDump, udsStatusBits, type CodeInfo, type CommandResult, type FaultHit, type FaultList, type ParamType } from '../diag/session';
+import { ddtMenu } from './ddtViews';
 import { scenarioScreen } from './scenarioViews';
 import { act, armRow, boardArmFor, confirm, db, dialog, h, host, log, message, needDb, needLink, push, refresh, relang, say, settings, sleep, texts, toast, type Text, type View } from './core';
 
@@ -373,6 +374,7 @@ export function ecuView(ctx: EcuCtx): View {
       if (eta.length) items.push({ label: 'Усі стани', note: String(eta.length), open: () => push(valuesView('Усі стани', ctx, [{ refs: eta }])) });
       if (ida.length) items.push({ label: 'Уся ідентифікація', note: String(ida.length), open: () => push(valuesView('Уся ідентифікація', ctx, [{ refs: ida }])) });
       if (ecm.length) items.push({ label: 'Усі команди', note: String(ecm.length), open: () => push(valuesView('Усі команди', ctx, [{ refs: ecm }])) });
+      if (ecu.bus === 'can') items.push({ label: 'Екрани DDT', open: () => push(ddtMenu(ctx)) });
       void menu('', items).render(root);
 
       if (!session.link.demo) {

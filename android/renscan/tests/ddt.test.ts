@@ -1,0 +1,113 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { Pack } from '../src/db/pack';
+import { carriesKeyCode, identOf2180, isLive, isRead, packRequest, pickDdt, putRaw, rawFrom, rawOf, readerOf, recordOf, textOf, whyNot, writeBack, type DdtData, type DdtFile, type DdtHead } from '../src/diag/ddt';
+import { fileSource } from '../tools/node-io';
+
+let pack: Pack;
+let heads: DdtHead[];
+const files: Record<string, DdtFile> = {};
+beforeAll(async () => {
+  pack = await Pack.open(fileSource('../app/src/main/assets/renscan/ddt.rsdb'));
+  heads = await pack.json('index');
+  for (const x of heads) files[x.f] = await pack.json(x.f);
+});
+
+describe('the file of a block', () => {
+  // The owner's engine and roof as their files name them.
+  const rsp = (diag: number, sup: string, soft: string, ver: string) =>
+    `6180${'00'.repeat(5)}${diag.toString(16).padStart(2, '0')}${Buffer.from(sup).toString('hex')}${'00'.repeat(5)}${soft}${ver}${'00'.repeat(6)}`.toUpperCase();
+  it('21 80 is cut as pyren cuts it, and picks the exact file', () => {
+    const id = identOf2180(rsp(68, '213', '00A7', '9000'))!;
+    expect(id).toEqual({ diag: '68', supplier: '213', soft: '00A7', version: '9000' });
+    expect(pickDdt(heads, '7E0', id)[0]).toMatchObject({ head: { f: 'S3000_A791_Can_1_X84' }, far: 0 });
+    expect(pickDdt(heads, '74b', identOf2180(rsp(4, '330', '0005', '0001')))[0]).toMatchObject({ head: { f: 'UCT_E84_SERIE_3' }, far: 0 });
+  });
+  it('an unknown version takes the nearest and says it is not exact; another address has none', () => {
+    const l = pickDdt(heads, '7E0', identOf2180(rsp(68, '213', '00A7', '9999')));
+    expect(l[0].head.f).toBe('S3000_A791_Can_1_X84');
+    expect(l[0].far).toBeGreaterThan(0);
+    expect(pickDdt(heads, '747', null)).toEqual([]);
+    expect(pickDdt(heads, '7E0', null)[0].far).toBe(1);
+    expect(identOf2180('7F2112')).toBeNull();
+  });
+});
+
+describe('values', () => {
+  const n = (o: Partial<DdtData>): DdtData => ({ bits: 8, k: 'n', ...o });
+  it('big-endian bits count from the first byte\'s top, little-endian from the bottom', () => {
+    expect(rawOf('6101A5', n({ bits: 3 }), ['x', 3, 0, 0])).toBe(5n);
+    expect(rawOf('6101A5', n({ bits: 3 }), ['x', 3, 0, 1])).toBe(5n);
+    expect(rawOf('61011234', n({ bits: 16 }), ['x', 3, 0, 1])).toBe(0x3412n);
+    expect(rawOf('61011234', n({ bits: 16 }), ['x', 4, 0, 0])).toBeNull();
+    expect(putRaw('3B0100', n({ bits: 1 }), ['x', 3, 4, 1], 1n)).toBe('3B0110');
+    expect(putRaw('3B01FF', n({ bits: 2 }), ['x', 3, 0, 0], 0n)).toBe('3B013F');
+    expect(() => putRaw('3B01', n({}), ['x', 3, 0, 0], 1n)).toThrow('не вміщається');
+  });
+  it('a typed value is scaled back, not cut short (pyren loses 0.3 at a step of 0.1)', () => {
+    const d = n({ st: 0.1, of: -40, sg: 1, bits: 16 });
+    expect(textOf(rawFrom('-39.7', d), d)).toBe('-39.7');
+    expect(rawFrom('0,3', n({ st: 0.1 }))).toBe(3n);
+    expect(() => rawFrom('300', n({}))).toThrow('не вміщається');
+    expect(() => rawFrom('x', n({}))).toThrow('число');
+    expect(rawFrom('-1', n({ sg: 1 }))).toBe(255n);
+    expect(() => rawFrom('ABCDE', { bits: 32, k: 'a' })).toThrow('4');
+  });
+  it('every value of every write of the base goes in and comes out the same, the rest of the bytes stay', () => {
+    let seen = 0;
+    for (const f of Object.values(files)) {
+      for (const q of Object.values(f.req)) {
+        for (const it of q.s) {
+          const d = f.data[it[0]];
+          const top = (1n << BigInt(d.bits)) - 1n;
+          for (const v of [0n, 1n, top, top >> 1n]) {
+            const b = putRaw(q.b, d, it, v);
+            expect(b).toHaveLength(q.b.length);
+            if (rawOf(b, d, it) !== v) throw new Error(`${q.b} ${it}`);
+            if (putRaw(b, d, it, rawOf(q.b, d, it)!) !== q.b) throw new Error(`${q.b} ${it}: the rest changed`);
+          }
+          seen++;
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(3000);
+  });
+});
+
+describe('requests', () => {
+  it('nothing that changes the block is asked by the screen itself', () => {
+    for (const f of Object.values(files)) for (const q of Object.values(f.req)) if (isLive(q)) expect(['12', '17', '18', '19', '1A', '21', '22']).toContain(q.b.slice(0, 2));
+    expect(isRead('230100006906')).toBe(false);
+  });
+  it('a write names the record it changes and each value\'s reader', () => {
+    let writes = 0;
+    let read = 0;
+    for (const f of Object.values(files)) {
+      for (const q of Object.values(f.req)) {
+        if (!/^(3B|2E)/.test(q.b) || !q.s.length) continue;
+        writes++;
+        if (q.s.every((i) => readerOf(f, i[0]))) read++;
+        const rec = recordOf(f, q.b);
+        if (rec) expect(rec.slice(2)).toBe(q.b.slice(2, rec.length));
+      }
+    }
+    expect(Math.round((read / writes) * 100)).toBe(58); // of the rest the page says what it could not compare
+  });
+  it('the key\'s code and the factory sessions do not go, and say why', () => {
+    const uch = Object.values(files.UCH_84_J84_05_00.req).filter((q) => carriesKeyCode('745', q));
+    expect(uch.length).toBeGreaterThan(0);
+    expect(whyNot('745', uch[0])).toContain('APV');
+    expect(whyNot('7E0', { b: '1086', s: [], r: [] })).toContain('10 86');
+    expect(whyNot('7E0', { b: '1002', s: [], r: [] })).toContain('10 02');
+    expect(whyNot('7E0', { b: '3B0100', s: [], r: [] })).toBe('');
+  });
+  it('a write without fields is put back from the block\'s own record, only of the same length', () => {
+    expect(writeBack('3B810000', '6181ABCD')).toBe('3B81ABCD');
+    expect(writeBack('3B810000', '6181ABCDEF')).toBeNull();
+    expect(writeBack('3B810000', '7F2112')).toBeNull();
+    expect(writeBack('2EF1900000', '62F190ABCD')).toBe('2EF190ABCD');
+  });
+  it('what is not given stays as the base has it', () => {
+    const f: DdtFile = { req: {}, scr: [], data: { a: { bits: 8, k: 'n' }, b: { bits: 8, k: 'n' } } };
+    expect(packRequest(f, { b: '3B0111FF22', s: [['a', 3, 0, 0], ['b', 5, 0, 0]], r: [] }, { a: 1n, b: undefined })).toBe('3B0101FF22');
+  });
+});

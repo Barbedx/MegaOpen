@@ -438,8 +438,9 @@ palette and dimensions as CSS variables at load, from `Palette.kt` and
 - The block's menu shows names only (Несправності, Параметри системи, ...);
   pyren's screen codes (DE, SP, PRA) are left to the phone build.
 
-Not in the first version: scenarios other than VIN (RenScan does not have
-them), K-line blocks (the board has no K-line; 8 of the 95 candidates), the
+Commands, scenarios and DDT screens: `pyren-parity.md` (#661).
+
+Not in the first version: K-line blocks (the board has no K-line; 8 of the 95 candidates), the
 ELM terminal.
 
 ## 6. Stages

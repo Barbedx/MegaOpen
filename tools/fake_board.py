@@ -74,8 +74,10 @@ class Session:
         self.engine = {0xAD: bytearray(b"\xFFABCDEFBCDEFGCDEFGHDEFGHI"), 0xAE: bytearray([0x11]) * 40, 0xAC: bytearray([0x11]) * 80}
         self.obd_until = 0
         ident = lambda b: bytearray(5) + bytearray([b]) + bytearray(16)
+        roof = ident(0x04)
+        roof[6:9], roof[14:18] = b"330", b"\x00\x05\x00\x01"      # DDT's UCT_E84_SERIE_3
         vin = bytearray(b"VF1EM1G0H00000000\x00\x00")
-        self.cells = {0x74B: {0x80: ident(0x04), 0x81: bytearray(vin), 0x0D: bytearray(b"\xFF\xFF\xFF")},      # the roof
+        self.cells = {0x74B: {0x80: roof, 0x81: bytearray(vin), 0x0D: bytearray(b"\xFF\xFF\xFF")},      # the roof
                       0x752: {0x80: ident(0x04), 0x81: bytearray(vin), 0x08: bytearray(20), 0x02: bytearray(20)}}  # the airbag
 
     def send(self, t, chan=0, payload=b"", flags=FIN, quiet=False):

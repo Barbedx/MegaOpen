@@ -20,7 +20,8 @@ the base, not over one car. Blocks known to be in the owner's car: the engine
 | Its scripts `counter2`, `fap5`, `generique2`, `initpente`, `paraminj2`, `paraminj4`, `ssppx91` | none | no block of the X84 base has them |
 | A scenario it does not support: its parameters and texts (`SHOW`) | the same, with live values and its commands to open one by one | open, part 3 |
 | `scen_auto_config` | none | nothing to run: see «Automatic configuration» |
-| DDT screens | none | missing |
+| DDT screens, a screen of one request, the file by the block's identification | `ddt.ts`, `ddtViews.ts`, `tools/gen_ddt_screens.py` | open, part 4 |
+| DDT: CSV log, macros, dumps compared and rolled back, custom screens | none | missing; a write's old values go back by one button |
 | Before a write: conditions, current values, yes / no | the same, and the old values are kept and read back after (`before.ts`; pyren keeps none) | open |
 
 ## A write: kept, read back, compared
@@ -66,6 +67,35 @@ CLIP's program, not in the base. pyren has a script for some, and so do we:
 The rest: the texts, the live values and the commands the scenario names, each opening
 the ordinary command screen; the codes the block has not are listed. 42 scenarios of CLIP's own
 engine (`scenEngine`) have no data in the base: the page says so with the name.
+
+## Automatic configuration
+
+pyren offers it for a block whose commands name `scen_auto_config`. No block of the X84
+base does. The script needs CLIP's equipment list by VIN (`BVMEXTRACTION`), which pyren
+does not ship, and it only writes command files. Nothing to port without that data; the
+car's page says so.
+
+## DDT screens
+
+`tools/gen_ddt_screens.py` packs the 68 CAN files of `tools/ddt_files.txt` with their
+layouts from `../ddt-db/ecu.zip` into `assets/renscan/ddt.rsdb` (1213 screens). The 7
+K-line files are left out.
+
+- **The file** is the nearest by `21 80` (pyren's weights: diagversion and supplier 0.35 each, soft
+  and version 0.15). Not exact: a warning on every screen and before every write.
+  Another file can be picked by hand.
+- **The screen** is a list in reading order, not DDT's sheet. Live: only reads with nothing
+  to fill in and not marked «by hand». On opening pyren sends a screen's
+  requests; here only its reads and the sessions the board allows (`30 18 01`, `30 68 01`,
+  `23 ...` are named, not sent).
+- **A write** (`3B`, `2E`): old -> new by value, the old ones kept, read back, compared, «Повернути, як було».
+  58 % of the base's writes with fields have a reader for every value; for the rest the page
+  says what it could not compare and gives no undo. A write DDT describes no fields
+  of goes as the base has it (zeros as a rule): a red warning, undo by the block's own record.
+- An input left as it was read goes back bit for bit; pyren re-encodes its text.
+- **Not sent, and said on the button**: factory sessions `10 86`, `10 FA`, `10 FB`, `10 FD`,
+  `10 85`, `10 89`, `10 C4`, services `3D`, `28`, `85`, `29` (the board 2.0.15), and the UCH's requests
+  that carry «Code APV» (it would land in the CAN log and the cloud; the rule of `KeySecrets.kt`).
 
 ## By block
 
@@ -122,4 +152,6 @@ a test holds its address table equal to the board's.
    warnings for the airbag, configuration and the VIN.
 3. **Done:** the scenarios pyren supports and the base has; for the others their texts,
    values and commands.
-4. `scen_auto_config`, DDT screens.
+4. **Done:** DDT screens; `scen_auto_config` has nothing to run.
+
+Checked by tests and against `tools/fake_board.py` in the emulator; on a real block none of it yet.
