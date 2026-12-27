@@ -134,13 +134,16 @@ class Session:
                 reply = bytearray(b"\x61\x80" + bytes(22))
                 reply[7], reply[17], reply[18] = 0x44, 0xA7, 0x80   # pyren's 10088: S3000 A7
                 reply = bytes(reply)
-            elif req == b"\x11\xFF":
-                # the engine's reset of what it learned (RZ005): armed only
+            elif req in (b"\x11\xFF", b"\x14\xFF\x00"):
+                # the engine's resets, armed only: what it learned (RZ005), the fault memory (RZ001)
                 if time.time() > self.armed_until:
                     self.send(DIAG_RESP, chan, struct.pack("<BBHHHI", 3, 9, 0, 0, 0, 0))
                     return
-                self.learned = False
-                reply = b"\x51\x00"
+                if req[0] == 0x11:
+                    self.learned = False
+                    reply = b"\x51\x00"
+                else:
+                    reply = b"\x54\xFF\x00"
             elif req in (b"\x21\xA2", b"\x21\xA3", b"\x21\xA6", b"\x21\xA7"):
                 # the learned values, zeros after the reset
                 reply = b"\x61" + req[1:] + bytes([0x40 if self.learned else 0]) * 40
