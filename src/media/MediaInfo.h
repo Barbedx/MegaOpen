@@ -11,8 +11,6 @@ struct MediaInfo {
         Rewinding = 2,
         FastForwarding = 3
     };
-    enum class ShuffleMode : uint8_t { Off = 0, One = 1, All = 2 };
-    enum class RepeatMode  : uint8_t { Off = 0, One = 1, All = 2 };
 
     std::string title;
     std::string artist;
@@ -25,10 +23,6 @@ struct MediaInfo {
     float duration     = 0.0f;   // seconds, 0 = unknown
     float volume       = 0.0f;   // 0.0 .. 1.0
 
-    int queueIndex = 0;
-    int queueCount = 0;
-    ShuffleMode shuffleMode = ShuffleMode::Off;
-    RepeatMode  repeatMode  = RepeatMode::Off;
 
     // Clock ms when elapsedTime/playbackState were last set by the source
     // (0 = never). Lets consumers extrapolate elapsed without polling the source.

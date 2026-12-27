@@ -45,8 +45,6 @@ namespace Bsim
         // Consecutive frames due; true when the reply just ended with a flow-control timeout.
         bool tick(uint32_t now, Port& out);
         bool busy() const { return _st != St::Idle; }
-        uint32_t rxId() const { return _rx; }
-        uint32_t txId() const { return _tx; }
 
         uint32_t fcSeen = 0, fcTimeouts = 0, cfSent = 0, sendFails = 0, aborted = 0;
         uint8_t  lastFc[3] = {0, 0, 0};

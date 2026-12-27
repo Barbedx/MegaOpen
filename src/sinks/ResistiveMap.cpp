@@ -60,18 +60,6 @@ namespace Sinks
         _slot[i] = s;
     }
 
-    uint8_t ResistiveMap::usedMasks(uint8_t ch, uint8_t* out, Keys::Action* who) const
-    {
-        uint8_t n = 0;
-        for (uint8_t i = 1; i < ACTIONS; ++i) {
-            if (_slot[i].mask == 0 || _slot[i].ch != ch) continue;
-            if (out) out[n] = _slot[i].mask;
-            if (who) who[n] = (Keys::Action)i;
-            ++n;
-        }
-        return n;
-    }
-
     uint8_t ResistiveMap::autoAssign(uint8_t ch, const Keys::Action* actions, uint8_t n)
     {
         if (ch >= CHANNELS || !actions || !n) return 0;

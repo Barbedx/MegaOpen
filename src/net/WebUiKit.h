@@ -5,13 +5,6 @@
 #include "../utils/Hex.h"
 #include "WebUi.h"
 
-// serializeJson straight into a chunked reply: no String of the whole part.
-struct ChunkWriter {
-    ChunkOut& o;
-    size_t write(uint8_t c) { const char ch = (char)c; o.put(&ch, 1); return 1; }
-    size_t write(const uint8_t* b, size_t n) { o.put(reinterpret_cast<const char*>(b), n); return n; }
-};
-
 // ---- small shared helpers ---------------------------------------------------
 
 // "7D 03 39 30" / "7d033930" -> bytes. -1 on a stray character or odd nibble

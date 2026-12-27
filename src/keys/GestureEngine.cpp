@@ -144,7 +144,7 @@ namespace Keys
 
     void GestureEngine::push(const Event& e)
     {
-        if (_pendN < PEND_MAX) { _pend[_pendN++] = e; ++_swallowed; return; }
+        if (_pendN < PEND_MAX) { _pend[_pendN++] = e; return; }
         // Buffer full: replay everything rather than drop a press.
         flush();
         if (_emit) _emit(e, _emitCtx);
@@ -206,7 +206,6 @@ namespace Keys
                     _muted |= bitOf(a);
                 }
                 _muted |= bitOf(e.action);
-                ++_swallowed;
             }
 
             fire(i, e);
@@ -232,7 +231,6 @@ namespace Keys
                 r.state = State::Release;
                 if (_emit) _emit(r, _emitCtx);
                 _muted |= bitOf(e.action);
-                ++_swallowed;
             }
 
             fire(i, e);
@@ -277,7 +275,6 @@ namespace Keys
                 if (m.swallow) {
                     // Consume this press and its release.
                     if (canHold(e.action)) _muted |= bitOf(e.action);
-                    ++_swallowed;
                     return true;
                 }
                 return false;
@@ -330,7 +327,6 @@ namespace Keys
         bool consumed;
         if (_muted & bit) {
             if (e.state == State::Release) _muted &= ~bit;
-            ++_swallowed;
             consumed = true;
         } else if (matchCombo(e) || matchHold(e)) {
             consumed = true;

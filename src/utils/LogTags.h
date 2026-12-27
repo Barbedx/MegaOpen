@@ -34,7 +34,6 @@ public:
 
     uint8_t     count() const { return _n; }
     const char* name(uint8_t i) const { return i < _n ? _name[i] : ""; }
-    uint8_t     override_(uint8_t i) const { return i < _n ? _lvl[i] : NONE; }
 
     // "ERR".."TRC" (or E W I D T) -> 0..4; NONE when not a level.
     static uint8_t levelOf(const char* s, size_t n);

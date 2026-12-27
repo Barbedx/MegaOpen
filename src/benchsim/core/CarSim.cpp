@@ -284,12 +284,6 @@ namespace Bsim
             {"engine", 0, K_SPECIAL, 0, 1},                {"gear", 0, K_SPECIAL, 0, 0},
         };
         constexpr uint8_t NCTL = sizeof(CONTROLS) / sizeof(CONTROLS[0]);
-        const char* const* names()
-        {
-            static const char* n[NCTL];
-            for (uint8_t i = 0; i < NCTL; ++i) n[i] = CONTROLS[i].name;
-            return n;
-        }
         bool parseNum(const char* s, double& v)
         {
             if (!s || !*s) return false;
@@ -299,12 +293,6 @@ namespace Bsim
             v = strtod(s, &end);
             return end && *end == 0;
         }
-    }
-
-    const char* const* CarSim::controlNames(uint8_t& n)
-    {
-        n = NCTL;
-        return names();
     }
 
     bool CarSim::setControl(const char* name, const char* value, uint32_t now)

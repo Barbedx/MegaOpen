@@ -58,8 +58,6 @@ namespace App
         Sinks::CanboxUartSink&  keySink();
         const uint32_t*         ghosts();
         const uint32_t*         encSteps();
-        // Dispatched key events since boot.
-        const uint32_t*         engineEvents();
         Staged<KeysTask::Routing>&   routingCfg();
         Staged<KeysTask::KeyMapCfg>& keymapCfg();
         Staged<Keys::GestureTable>&    gestureCfg();
@@ -70,8 +68,6 @@ namespace App
         OneShot<KeysTask::ResLearn>&       resLearnReq();
 #endif
 #if FEATURE_DISPLAY_CAN
-        Keys::AffaMap&                 affaMap();
-        Keys::AffaKeySource&           affaKeys();
         Staged<Keys::AffaMap>&         affaCfg();
         Snapshot<Keys::PanelKeyLast>&  keyLast();
 #endif

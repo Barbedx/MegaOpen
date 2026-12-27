@@ -104,8 +104,6 @@ namespace Cfg
         // (cfg/Migrations.h).
         uint8_t version() const { return _ver; }
         uint8_t migratedFrom() const { return _verWas; }
-        // What this boot's migrations took out of NVS for elsewhere.
-        const Migrations::Carry& carried() const { return _carry; }
 
     private:
         Text<32> _carSigName[3];    // the car screen rows, as saved

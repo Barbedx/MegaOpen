@@ -3,7 +3,6 @@
 #include "../proto/canbox/FieldMap.h"
 #include "../vehicle/Formulas.h"
 #include "../vehicle/Rules.h"
-#include "../diag/DdtWatch.h"
 
 // The car's configuration, built into the image (docs/design/megaopen-2.0.md
 // §14, decision 7): the decode rows (vehicle/decode_defaults.inc), the
@@ -18,5 +17,4 @@ namespace CarDefaults
     inline void fields(Canbox::FieldMap& m) { m.clearAll(); }
     inline void formulas(Vehicle::FormulaSet& set) { set.factory(); }
     inline void rules(Vehicle::RuleSet& set) { set.factory(); }
-    inline void watch(Diag::Ddt::RowSet& set) { set.factory(); }
 }

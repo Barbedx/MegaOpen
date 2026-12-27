@@ -12,8 +12,7 @@ namespace Vehicle
 
     void CanSniffer::applyRequests()
     {
-        if (_wantReset)    { _wantReset = false; _wantBaseline = false; reset(); }
-        if (_wantBaseline) { _wantBaseline = false; markBaseline(); }
+        if (_wantReset)    { _wantReset = false; reset(); }
     }
 
     bool CanSniffer::copyAt(uint8_t i, Entry& out) const

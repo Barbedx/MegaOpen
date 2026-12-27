@@ -85,7 +85,6 @@ namespace Sinks
 
         // Live readout of a channel.
         uint8_t  liveMask(uint8_t ch) const { return ch < ResistiveMap::CHANNELS ? _ch[ch].mask : 0; }
-        uint16_t liveOhms(uint8_t ch) const;
         uint8_t  queued(uint8_t ch)   const { return ch < ResistiveMap::CHANNELS ? _ch[ch].queue : 0; }
 
     private:

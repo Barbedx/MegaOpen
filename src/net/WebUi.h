@@ -5,14 +5,6 @@
 #include "RequestGate.h"
 namespace Vehicle { struct RuleSet; }
 
-// Every JSON handler answers through this. A String whose allocation failed has
-// a NULL buffer, and PsychicResponse::setContent() strlen()s it and reboots.
-static inline int replyJson(PsychicRequest* r, const String& out)
-{
-    if (!out.c_str()) return r->reply(503, "text/plain", "no_memory");
-    return r->reply(200, "application/json", out.c_str());
-}
-
 #include "Catalog.h"
 #include "../utils/PsramJson.h"
 #include "../utils/PsHeap.h"

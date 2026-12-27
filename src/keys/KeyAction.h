@@ -69,7 +69,6 @@ namespace Keys
         CLASS_UI        = 0x08,   // MODE, RADIO — the head unit's own screen
         CLASS_ALL       = 0x0F,
     };
-    static constexpr uint8_t CLASS_BITS = 4;
 
     // Encoder phases are CLASS_NONE: matrix positions, never events.
     uint8_t classOf(Action a);

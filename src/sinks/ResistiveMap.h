@@ -88,7 +88,6 @@ namespace Sinks
         bool activeHigh() const { return _activeHigh; }
         void setActiveHigh(bool v) { _activeHigh = v; }
 
-        uint8_t usedMasks(uint8_t ch, uint8_t* out, Keys::Action* who = nullptr) const;
 
         // Give each listed action its own rung, spread as widely as the ladder
         // allows. `actions` is in priority order (matters when rungs run out).

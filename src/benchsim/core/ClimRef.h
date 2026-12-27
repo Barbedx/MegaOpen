@@ -8,10 +8,6 @@
 // emulated ECUs' replies against them. Pure (no Arduino).
 namespace Diag
 {
-    constexpr uint32_t CLIM_REQ  = 0x744;
-    constexpr uint32_t CLIM_RESP = 0x764;
-    constexpr uint32_t UCH_REQ   = 0x745;
-    constexpr uint32_t UCH_RESP  = 0x765;
 
     // `61 C1 ...` as DDT numbers it (byte 1 = 0x61): 4 outside -40 °C,
     // 6 coolant -40 °C, 8 evaporator x0.5 -40 °C, 9 cabin x0.5 -40 °C,

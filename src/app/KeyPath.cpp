@@ -270,14 +270,11 @@ namespace App
 #endif
 
             // ---- observers --------------------------------------------------------------
-            // Dispatched key events since boot, as a plain variable for /api/health.
-            static uint32_t g_engineEvents = 0;
 
             // The engine's event hook: every event that reached the sinks, on the keys
             // task (the only one that dispatches now).
             static void onKeyEvent(const Keys::Event& e, void*)
             {
-                ++g_engineEvents;
                 // The down set: what the keys task may have to let go if a release is lost.
                 App::KeysTask::observe(e);
                 const bool enc = Keys::isEncoder(e.action);
@@ -639,7 +636,6 @@ namespace App
         Sinks::CanboxUartSink&  keySink()      { return g_keySink; }
         const uint32_t*         ghosts()       { return &g_ghosts; }
         const uint32_t*         encSteps()     { return &g_encSteps; }
-        const uint32_t*         engineEvents() { return &g_engineEvents; }
         Staged<KeysTask::Routing>&   routingCfg() { return g_routingCfg; }
         Staged<KeysTask::KeyMapCfg>& keymapCfg()  { return g_keymapCfg; }
         Staged<Keys::GestureTable>&    gestureCfg()   { return g_gestureCfg; }
@@ -650,8 +646,6 @@ namespace App
         OneShot<KeysTask::ResLearn>& resLearnReq()  { return g_resLearnReq; }
 #endif
 #if FEATURE_DISPLAY_CAN
-        Keys::AffaMap&                affaMap()  { return g_affaMap; }
-        Keys::AffaKeySource&          affaKeys() { return g_affaKeys; }
         Staged<Keys::AffaMap>&        affaCfg()  { return g_affaCfg; }
         Snapshot<Keys::PanelKeyLast>& keyLast()  { return g_keyLast; }
 #endif

@@ -25,7 +25,7 @@ namespace Vehicle
         // ONE WRITER. ingest(), markBaseline(), reset() and applyRequests()
         // run on the task that feeds the table: the car task when the board has
         // a car source, else the panel task (LoopTask.cpp, affaTap).
-        // Another task (httpd) asks with requestBaseline()/requestReset(),
+        // Another task (httpd) asks with requestReset(),
         // which the owner applies at its next ingest() or applyRequests(), and
         // reads rows with copyAt(), which never returns a half-written row.
         void ingest(uint32_t id, const uint8_t* data, uint8_t len, uint32_t nowMs);
@@ -36,7 +36,6 @@ namespace Vehicle
         void reset();
 
         // From any task: never touches the table.
-        void requestBaseline() { _wantBaseline = true; }
         void requestReset()    { _wantReset = true; }
         // The owner: applies what was asked. ingest() calls it first; the
         // owner also calls it when no frames arrive, so a reset still lands.
@@ -70,7 +69,6 @@ namespace Vehicle
         Entry   _e[MAX_IDS] = {};
         volatile uint8_t  _count = 0;
         volatile uint32_t _seq = 0;
-        volatile bool     _wantBaseline = false;
         volatile bool     _wantReset = false;
         volatile bool     _enabled = true;
         uint32_t _frames = 0;

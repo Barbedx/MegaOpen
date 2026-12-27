@@ -80,12 +80,6 @@ namespace Sinks
         }
     }
 
-    uint16_t ResistiveKeySink::liveOhms(uint8_t ch) const
-    {
-        if (!_map || ch >= ResistiveMap::CHANNELS) return ResistiveLadder::OPEN;
-        return _map->ladder(ch).ohmsFor(_ch[ch].mask);
-    }
-
     // ---- the one resolver ----------------------------------------------------
     ResistiveKeySink::Explain ResistiveKeySink::explain(const Event& e) const
     {

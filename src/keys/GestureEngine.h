@@ -153,7 +153,6 @@ namespace Keys
         bool nextDue(uint32_t& dueMs) const { dueMs = _pendDeadline; return _pendN != 0; }
 
         uint32_t fired() const     { return _fired; }
-        uint32_t swallowed() const { return _swallowed; }
         uint32_t replayed() const  { return _replayed; }
         uint8_t  progress(uint8_t i) const;
 
@@ -182,7 +181,7 @@ namespace Keys
 
         uint32_t _down  = 0;    // bit per Action, currently held
         uint32_t _muted = 0;    // bit per Action, events dropped until it releases
-        uint32_t _fired = 0, _swallowed = 0, _replayed = 0;
+        uint32_t _fired = 0, _replayed = 0;
 
         FireFn _fire = nullptr;  void* _fireCtx = nullptr;
         EmitFn _emit = nullptr;  void* _emitCtx = nullptr;

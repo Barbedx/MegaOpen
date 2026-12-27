@@ -34,7 +34,6 @@ namespace Bsim
         int32_t  sig(uint8_t s) const { return s < Vehicle::SIG_COUNT ? _v[s] : 0; }
         void     set(uint8_t s, int32_t v) { if (s < Vehicle::SIG_COUNT) _v[s] = v; }
         uint8_t  runState() const { return _run; }   // 0x551 b5: 0 off, 3 cranking, 2 running, 1 stopping
-        uint32_t phaseMs() const { return _phase; }  // where in the 90 s drive cycle
 
         // A named control (docs/design/benchsim.md, the page's car panel):
         // speed km/h, rpm, door_fl..boot, lights, ind_left/right, hazard,
@@ -43,7 +42,6 @@ namespace Bsim
         bool     setControl(const char* name, const char* value, uint32_t nowMs);
         // {"mode":..,"checkinj":..,"ctl":{name: value, ...}} into out.
         size_t   json(char* out, size_t cap) const;
-        static const char* const* controlNames(uint8_t& n);
 
         // The frame for one id from the current values; false: no row has that id.
         bool     encode(uint32_t id, Msg& m) const;
