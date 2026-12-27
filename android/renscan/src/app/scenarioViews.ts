@@ -128,7 +128,7 @@ async function obdScreen(ctx: EcuCtx, s: Scenario, t: ObdTest, root: HTMLElement
   };
   const run = h('button', { class: 'danger', onclick: act(async () => {
     const good = await check();
-    const res = await hold(() => send(ctx, t.command, '', 'Запустити тест?', [good ? null : warn('Блок каже, що умов тесту не виконано: результату може не бути.'), warn(text(s, 'TexteContenuInformationsE4')), warn('Тест нічого не записує в блок: копії немає, повертати нічого.')], { none: 'тест нічого не записує' }));
+    const res = await hold(() => send(ctx, t.command, '', 'Запустити тест?', [good ? null : warn('Блок каже, що умов тесту не виконано: результату може не бути.'), warn(text(s, 'TexteContenuInformationsE4')), warn(text(s, 'TexteProcedureFin')), warn('Тест нічого не записує в блок, тож копії немає.')], { none: 'тест нічого не записує' }));
     if (!res) return;
     if (!mayHaveDone(res)) return void live.replaceChildren(...outcome(res, false));
     void watch(res.ok ? [] : outcome(res, false)); // no clear answer to the start: its phase says whether it runs

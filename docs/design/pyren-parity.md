@@ -127,7 +127,8 @@ CLIP's program, not in the base. pyren has a script for some, and so do we:
   10104): the conditions as the block says them, the start (`31 08 00 0x`), then
   the phase and the result until it is done. The owner's 10088 names AC022 / AC023, which pyren's base
   of this block lacks; its DDT file has them (`S3000_A791_Can_1_X84`, «SRBLID OBDSAV» `31 08 00 02` / `03`), the same bytes as in 10016:
-  added by `src/db/ddtCommands.ts` (rc11). Not yet run on the real block.
+  added by `src/db/ddtCommands.ts` (rc11). AC022 / AC023 are not listed by themselves in any engine (rc12): the engine
+  runs in them, and only the scenario says so. Not yet run on the real block.
 - **`calinj1`** (the diesels' injector codes): four codes, their length and characters
   by the scenario, one write, each read back and compared.
 - **`paraminj1`** (the diesels, after a repair): the buttons this version of the block

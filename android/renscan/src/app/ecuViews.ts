@@ -2,7 +2,7 @@
 import { ecuEntries, loadEcuDef, type Command, type DataRef, type EcuDef, type Screen } from '../db/ecuDef';
 import { readDataRef } from '../db/values';
 import { graft } from '../db/graft';
-import { functionOffered, hasNoStop, isActuatorTest, offerOf, offeredRefs, screenOffered } from '../diag/offer';
+import { functionOffered, hasNoStop, isActuatorTest, offerOf, onlyInScenario, offeredRefs, screenOffered } from '../diag/offer';
 import { closed, currentInput, keepRest, readBefore, replaces, restore, touched, typedSize, unread, verify, writeId, type Before, type Touched, type Verdict } from '../diag/before';
 import { blockKey, keepFirst, loadKept, saidBy, storeOf, UNNAMED, type First } from '../diag/kept';
 import { commandAllowed, RESET } from '../diag/release';
@@ -44,7 +44,7 @@ const SCREEN_NAMES: Record<string, string> = {
 };
 
 /** Which commands of this ECU are on the screens: those of this release (diag/release.ts), if the host asks for any. */
-const offer = (ctx: EcuCtx) => (host.commands() ? (c: string) => commandAllowed(ctx.def, c) : offerOf(false));
+const offer = (ctx: EcuCtx) => (host.commands() ? (c: string) => commandAllowed(ctx.def, c) && !onlyInScenario(ctx.def, c) : offerOf(false));
 
 /** The values the host reads constantly now (`MODiag.watched()`). */
 interface Watched {

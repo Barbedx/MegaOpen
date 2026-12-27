@@ -11,6 +11,7 @@ import { Pack } from '../src/db/pack';
 import type { DbIndex } from '../src/db/types';
 import { DEFAULT_TX } from '../src/diag/addr';
 import { BOARD_TX, BoardLink, BoardRefused, type BoardPort } from '../src/diag/boardLink';
+import { isActuatorTest, onlyInScenario } from '../src/diag/offer';
 import { changes, NotKept } from '../src/diag/link';
 import { changeAllowed, commandAllowed, isClear, release, WRITES_OFF } from '../src/diag/release';
 import { scenarioKind } from '../src/diag/scenario';
@@ -80,6 +81,23 @@ describe('what may leave', () => {
     expect(kinds.reset).toBeGreaterThan(30);
     expect(kinds.test).toBeGreaterThan(800);
     expect(kinds.off).toBeGreaterThan(1500);
+  }, 60000);
+
+  it('the page\'s own condition «the engine stopped» stands only where the base has none: the clusters\' lamps and buzzer', async () => {
+    const bare = new Set<string>();
+    let hidden = 0;
+    for (const [n, info] of Object.entries(index.ecus)) {
+      const d = await loadEcuDef(pack, info, {}, nodeXml).catch(() => null);
+      if (!d || !BOARD_TX.includes(DEFAULT_TX[d.info.dst.toUpperCase()] ?? '')) continue;
+      const named = JSON.stringify(d.screens);
+      for (const c of Object.keys(d.commands).filter((x) => isActuatorTest(d, x) && commandAllowed(d, x))) {
+        if (onlyInScenario(d, c)) hidden++;
+        else if (!d.commands[c].prerequisite) bare.add(`${d.info.dst} ${named.includes(`"${c}"`) ? 'listed' : 'loose'} ${requestsOf(d, c).join(' ')}`);
+        if (onlyInScenario(d, c)) expect(requestsOf(d, c), n).toEqual([expect.stringMatching(/^3108000[23]$/)]);
+      }
+    }
+    expect(hidden, '10016, 10088, 10104, 10312, 10536, 10792').toBe(12);
+    expect([...bare].sort()).toEqual(['51 listed 300320 300311', '51 listed 30092001 300911', '51 listed 300D2001 300D11', '51 listed 300E2001 300E11']);
   }, 60000);
 
   it('the lists of the tests, the page\'s and the app\'s, are the base\'s (`npm run tests:list`)', async () => {

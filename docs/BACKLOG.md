@@ -3639,7 +3639,14 @@ Could be added, the owner decides:
   request has no direction; whether the block checks its own conditions (speed under 3 km/h, the boot closed, the blind closed, the roll bar
   down) under it. No log has it: the car's whole CAN record and pyren's session of 2026-08-09 only read this block. pyren's usual menus
   have the windows, the boot's locks, the buzzers and the cluster's messages of the block; its macros and scenarios have no roof either.
-- **Stop for the windows' test**: DDT has `30 04 11 00` (Wind Stop); pyren's `AC004` / `AC005` start the windows and have none.
+- **Stop for the windows' test: in a next build** (review of `126a9fc9`; not in rc12). `30 04 11 00`. Proof: DDT `UCT_E84_SERIE_3` names `30 04 20 01`
+  Wind Open, `30 04 20 02` Wind Close (byte for byte pyren's AC004 / AC005) and `30 04 11 00` Wind Stop, the «Stop» button of «Manual Control»;
+  in the same block pyren itself stops other outputs so (`30 05 20 ..` -> `30 05 11 ..` the buzzer, `30 06 20 ..` -> `30 06 11 ..` the messages).
+  Limits: the file is of versions 0000-0002, the car's block is 0004; never tried on the car. How: the button must work while the test runs
+  (after the start pyren waits 6 s and the page lets nothing else through); the words about hands stay; no promise that it stops before it is
+  seen on the car.
+- **The OBD tests' longest time** (the base: 35 min the catalyst, 20 min the sensors) is not shown, the screen waits without an end.
+- **No test for the second check of a DDT button** (`ddtViews.ts` `send`, mutation P9); the two checks under it have theirs.
 - **Reading scenarios** (`ssppx91`, `ct1carte`, `ctchoc`, `dent1`) are off with the rest; the owner asked back only the OBD tests (rc11).
 
 ### Architecture (accepted 2026-11-04, fixed in this order)

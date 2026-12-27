@@ -25,6 +25,13 @@ export function isActuatorTest(def: Pick<EcuDef, 'info' | 'commands' | 'services
   return reqs.every((r) => /^(30|2F|31|32)/.test(r)) && !(def.info.dst.toUpperCase() === '7A' && reqs.some((r) => SETTINGS.includes(r)));
 }
 
+/**
+ * The engine's OBD tests (the catalyst, the oxygen sensors) start only from their scenario, SC006 / SC007: it says that the
+ * engine is started right after the command and holds its own revs, what the block wants before it, and how it ends.
+ */
+export const onlyInScenario = (def: Pick<EcuDef, 'info' | 'commands' | 'services'>, command: string): boolean =>
+  def.info.dst.toUpperCase() === '7A' && (def.commands[command]?.serviceIds ?? []).some((id) => /^3108000[23]$/.test(def.services[id]?.startReq ?? ''));
+
 /** The base has no other request to the output this test drives: nothing there could stop it. */
 export function hasNoStop(def: Pick<EcuDef, 'commands' | 'services'>, command: string): boolean {
   const ids = def.commands[command]?.serviceIds ?? [];
