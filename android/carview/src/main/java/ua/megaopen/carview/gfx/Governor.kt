@@ -13,7 +13,7 @@ data class GovernorRules(
     val homeHoldS: Float = 60f,
     val heatEveryS: Float = 60f,
     val scaleStep: Float = 0.1f,
-    val scaleFloor: Float = 0.6f,
+    val scaleFloor: Float = 0.5f,
     val scaleFloorSmall: Float = 0.5f,
 ) {
     companion object {
@@ -173,6 +173,29 @@ class FrameWindow(private val windowS: Float = 2f) {
 }
 
 /**
+ * Whether the frames of the last [windowS] seconds came in time ([FilamentCarView.onPace]). A frame's own
+ * time cannot say it: seen through a fence it holds the pipeline's wait too, 50 ms at a steady 30 fps
+ * on the owner's head unit (Mali-G57, 2026-12-27), where Auto gave away every notch for nothing.
+ */
+class PaceWindow(private val windowS: Float = 2f) {
+    private val at = ArrayDeque<Pair<Long, Boolean>>()
+
+    fun add(nowMs: Long, late: Boolean) {
+        at.addLast(nowMs to late)
+        while (nowMs - at.first().first > windowS * 1000) at.removeFirst()
+    }
+
+    /** At most one frame in ten was late; false with no frames told. */
+    val kept: Boolean get() = at.isNotEmpty() && late * 10 <= at.size
+
+    /** The late frames in the window, of [size]. */
+    val late: Int get() = at.count { it.second }
+    val size: Int get() = at.size
+
+    fun clear() = at.clear()
+}
+
+/**
  * The governor (§3 step 2): a pure state machine over (time, p90, budgets, thermal) that moves a
  * level 0…[maxLevel] (the [Ladder]'s notches). It runs in «Авто» only; by hand the caller does
  * not feed it (thermal SEVERE and up still act, in [Resolve]).
@@ -185,8 +208,12 @@ class FrameWindow(private val windowS: Float = 2f) {
  * - up: p90 < upUnder × the budget of the notch above, for upHoldS back towards home and for
  *   homeHoldS past it → one notch up;
  * - a down then an up is a swing; the [GovernorRules.swingsToPin]-th swing does not go up but
- *   pins the level for good (a new session is a new governor);
- * - home: homeHoldS of drawing on one level, or a pin, makes it home;
+ *   pins the level: nothing above it is tried again (a new session is a new governor);
+ * - pinned, it still goes down when the frames get slower (a heavier scene, navigation beside), and
+ *   back up to the pinned level at most, after homeHoldS a notch. A return that fails doubles that
+ *   hold, up to [RETURN_MAX] times: a load that stays is not a swing every minute.
+ *   A return that holds for homeHoldS has not failed, and at the pinned level it ends the doubling;
+ * - home: homeHoldS of drawing on one level, or a pin, makes it home; below a pin home stays;
  * - heat (MODERATE and up) is counted beside it: one notch more at once and one every heatEveryS
  *   while it is hot, one back per upHoldS once it is cool. It is no swing and never home: the unit
  *   is not slower for it tomorrow.
@@ -230,6 +257,10 @@ class Governor(private val r: GovernorRules = GovernorRules(), maxLevel: Int, st
     private var underSince = -1L
     private var lastAt = -1L
     private var lastWasDown = false
+    /** Pinned: how many times homeHoldS a notch back up waits. */
+    private var returnHolds = 1
+    /** Pinned: went a notch back up, and it has not held for homeHoldS yet. */
+    private var returning = false
     /** Drawn on this level, ms (gaps count for [GAP_MS] at most). */
     private var steadyMs = 0L
     private var heatAt = -1L
@@ -245,27 +276,39 @@ class Governor(private val r: GovernorRules = GovernorRules(), maxLevel: Int, st
         lastAt = nowMs
         val hot = thermal >= Thermal.MODERATE
         warm(nowMs, hot)
-        if (pinned) return level
         val over = p90Ms > r.downOver * budgetMs
         val under = !hot && heat == 0 && p90Ms < r.upUnder * upBudgetMs
         overSince = if (over) (if (overSince < 0) nowMs else overSince) else -1L
         underSince = if (under) (if (underSince < 0) nowMs else underSince) else -1L
         if (!hot && heat == 0 && !over) steadyMs += dt
-        if (steadyMs >= r.homeHoldS * 1000) { home = speed; found = true }
+        if (steadyMs >= r.homeHoldS * 1000) {
+            if (!pinned) { home = speed; found = true }
+            returning = false
+            if (speed == home) returnHolds = 1
+        }
         if (over && nowMs - overSince >= r.downHoldS * 1000 && speed < maxLevel) {
+            if (returning) returnHolds = (returnHolds * 2).coerceAtMost(RETURN_MAX)
             move(speed + 1)
             lastWasDown = true
+            returning = false
             overSince = nowMs
-        } else if (under && speed > 0 && nowMs - underSince >= (if (speed > home) r.upHoldS else r.homeHoldS) * 1000) {
-            if (lastWasDown) {
+        } else if (under && speed > (if (pinned) home else 0) && nowMs - underSince >= upHold() * 1000) {
+            if (lastWasDown && !pinned) {
                 swings++
                 if (swings >= r.swingsToPin) { pinned = true; home = speed; found = true; return level }
             }
             move(speed - 1)
             lastWasDown = false
+            returning = pinned
             underSince = nowMs
         }
         return level
+    }
+
+    private fun upHold(): Float = when {
+        pinned -> r.homeHoldS * returnHolds
+        speed > home -> r.upHoldS
+        else -> r.homeHoldS
     }
 
     private fun move(to: Int) { speed = to; steadyMs = 0; overSince = -1L; underSince = -1L }
@@ -285,7 +328,10 @@ class Governor(private val r: GovernorRules = GovernorRules(), maxLevel: Int, st
         }
     }
 
-    private companion object { const val GAP_MS = 1000L }
+    private companion object {
+        const val GAP_MS = 1000L
+        const val RETURN_MAX = 16
+    }
 }
 
 /**

@@ -126,6 +126,23 @@ object Motion {
     }
 }
 
+/** Whether the frames drawn come in time: each against the one drawn before it. */
+internal class Pace {
+    /** The last frame that was drawn, not skipped; 0: none since the sleep. */
+    private var lastNs = 0L
+
+    /** A frame drawn at [nowNs], at a cap's step of [stepNs]: is it late? Null for the first after a [sleep]: nothing to say. */
+    fun drawn(nowNs: Long, stepNs: Long): Boolean? {
+        val late = if (lastNs == 0L) null else nowNs - lastNs > stepNs * LATE
+        lastNs = nowNs
+        return late
+    }
+
+    fun sleep() { lastNs = 0L }
+
+    private companion object { const val LATE = 1.25 }
+}
+
 /** The loop can stop only after the last draw and everything polled by a frame. */
 internal fun canSleep(moving: Boolean, frames: Int, stillPending: Boolean, fence: Boolean,
                       scenePending: Boolean, extraPending: Boolean, parking: Boolean) =

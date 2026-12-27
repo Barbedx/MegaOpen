@@ -8,6 +8,7 @@ import ua.megaopen.carview.gfx.GpuClass
 import ua.megaopen.carview.gfx.Governor
 import ua.megaopen.carview.gfx.Ladder
 import ua.megaopen.carview.gfx.Learned
+import ua.megaopen.carview.gfx.PaceWindow
 import ua.megaopen.carview.gfx.Preset
 import ua.megaopen.carview.gfx.Presets
 import ua.megaopen.carview.gfx.Resolve
@@ -37,6 +38,7 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes, private val l
     )
 
     private val window = FrameWindow(t.governor.windowS)
+    private val pace = PaceWindow(t.governor.windowS)
     private var governor = Governor(t.governor, 0)
     /** By «small or not»; both are of the config now. */
     private val governors = HashMap<Boolean, Governor>()
@@ -90,12 +92,35 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes, private val l
                 Governor(t.governor, way.size, at?.level ?: way.levelOf(t.classes.start(i.cls)), triedBefore = at?.pinned == true)
             }
             g.maxLevel = way.size
-            if (g !== governor) { governor = g; window.clear() }
-        } else window.clear()
+            if (g !== governor) { governor = g; window.clear(); pace.clear() }
+        } else { window.clear(); pace.clear() }
         val p = Resolve.resolve(t, scenes, i.config, i.cls, i.surface, governor.level, i.night, i.thermal)
         if (p == params) return false
         params = p
         return true
+    }
+
+    /** A frame drawn at [nowMs] came in time, or [late]. */
+    fun pace(nowMs: Long, late: Boolean) = pace.add(nowMs, late)
+
+    /** Forgets [pace]: what was told no longer speaks for the frames to come. */
+    fun clearPace() = pace.clear()
+
+    /** The late frames of the last seconds, of how many (`3/58`), for the log. */
+    val late: String get() = "${pace.late}/${pace.size}"
+
+    /**
+     * What the governor is told: [ms] when frames come late, but never as room for more: a busy CPU makes
+     * them late with a quick GPU. With no pace told, [ms] alone. While they come in time nothing is
+     * over, whatever [ms] says; and below «Середня» the notch above is worth a try, for a time that holds
+     * the pipeline's wait would never allow one. A try that fails is a swing: three, and the level stays.
+     * A few frames now and then (a still scene that wakes) are no reason to try.
+     */
+    private fun told(ms: Float): Float = when {
+        pace.size == 0 -> ms
+        !pace.kept -> maxOf(ms, params.budgetMs)
+        governor.level > way.mid && pace.size >= FrameWindow.MIN_FRAMES -> 0f
+        else -> minOf(ms, params.budgetMs)
     }
 
     /**
@@ -110,7 +135,7 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes, private val l
         val i = inputs ?: return false
         if (!governed || nowMs - lastSample < SAMPLE_MS) return false
         lastSample = nowMs
-        val judgedMs = window.judged() ?: return false
+        val judgedMs = told(window.judged() ?: return false)
         val before = governor.level
         // the notch above may be the one to 60 fps: then half the time has to do
         val up = if (before > 0 && way.notches[before - 1] == Ladder.Notch.FPS30) 1000f / 60 else params.budgetMs
@@ -142,7 +167,7 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes, private val l
             val p90 = tuner.p90()?.let { String.format(Locale.US, "%.1f", it) } ?: "-"
             return "gfx level=${tuner.level}/${tuner.maxLevel}${if (tuner.pinned) "(pinned)" else ""}${if (tuner.heat > 0) " heat=${tuner.heat}" else ""} fps=$fps/${p.fps} p90=$p90 " +
                 "scale=${String.format(Locale.US, "%.2f", p.scale)} thermal=${thermal.id} view=$name surface=${surface.id} " +
-                "preset=${preset.id} scene=${p.scene} backend=${backend?.id ?: "-"} frameSource=${FrameFeed.SOURCE}" +
+                "preset=${preset.id} scene=${p.scene} backend=${backend?.id ?: "-"} frameSource=${FrameFeed.SOURCE} late=${tuner.late}" +
                 if (loadMs > 0) " load=$loadMs" else ""
         }
     }

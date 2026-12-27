@@ -55,6 +55,116 @@ class GfxTunerTest {
         assertEquals(presets[Preset.MID], t.params)
     }
 
+    /**
+     * The owner's head unit (Mali-G57, «Тест графіки» 2026-12-27): a frame is drawn on a display frame, 30 a
+     * second at best, and its fence comes one more display frame later at the soonest. [cost]: the GPU's ms at a level.
+     */
+    private fun headUnit(t: GfxTuner, from: Long, seconds: Int, levels: MutableList<Int> = ArrayList(), cost: (Int) -> Float): Long {
+        var now = from
+        val end = from + seconds * 1000L
+        while (now < end) {
+            val gap = maxOf(2, Math.ceil(cost(t.level) / 16.67).toInt()) * 16.67f
+            now += gap.toLong()
+            t.pace(now, gap > 33.4f * 1.25f)
+            if (t.frame(now, gap + 16.67f)) t.update(auto)
+            levels += t.level
+        }
+        return now
+    }
+
+    @Test fun aSteady30WithALongPipelineGivesNothingAway() {
+        val t = GfxTuner(presets, scenes).apply { update(auto) }
+        headUnit(t, 0, 600) { 25f }              // 50 ms a frame by the fence, 30 fps
+        assertEquals(mid, t.level)
+        assertEquals(presets[Preset.MID], t.params)
+        assertEquals("remembered", mid, t.found!!.level)
+    }
+
+    @Test fun aHeavySceneStopsWhereTheFramesComeInTimeAndIsRemembered() {
+        var kept: Learned.At? = null
+        val t = GfxTuner(presets, scenes) { kept }.apply { update(auto) }
+        val fits = mid + 4
+        val cost = { level: Int -> if (level >= fits) 32f else 60f }
+        var now = headUnit(t, 0, 20, cost = cost)
+        assertEquals("not a notch further", fits, t.level)
+        val later = ArrayList<Int>()
+        now = headUnit(t, now, 600, later, cost)
+        assertEquals(fits, t.level)
+        assertTrue(t.pinned)
+        assertEquals("the tries are one notch", fits - 1, later.min())
+        assertTrue("and rare: ${later.count { it < fits } }", later.count { it < fits } < later.size / 50)
+        kept = t.found
+        assertEquals(fits, kept!!.level)
+        val next = GfxTuner(presets, scenes) { kept }.apply { update(auto) }
+        assertEquals("at once the next time", fits, next.level)
+        // a light scene later: back up, never past «Середня» on the pace alone (soft shadows cost it half its frames)
+        val up = ArrayList<Int>()
+        headUnit(next, now, 900, up) { 20f }
+        assertEquals(mid, next.level)
+        assertEquals(mid, up.min())
+    }
+
+    @Test fun aPinnedLevelStillGivesWayToANewLoad() {
+        val t = GfxTuner(presets, scenes).apply { update(auto) }
+        val fits = mid + 2
+        var now = headUnit(t, 0, 300) { if (it >= fits) 32f else 60f }
+        assertTrue(t.pinned)
+        assertEquals(fits, t.level)
+        // navigation beside: three notches more to fit
+        val loaded = { level: Int -> if (level >= fits + 3) 32f else 60f }
+        now = headUnit(t, now, 15, cost = loaded)
+        assertEquals(fits + 3, t.level)
+        val held = ArrayList<Int>()
+        now = headUnit(t, now, 1800, held, loaded)
+        assertTrue("rare tries: ${held.count { it < fits + 3 }}", held.count { it < fits + 3 } < held.size / 50)
+        assertEquals("what is remembered is the pin", fits, t.found!!.level)
+        val back = ArrayList<Int>()
+        headUnit(t, now, 3600, back) { if (it >= fits) 32f else 60f }
+        assertEquals("the load gone", fits, t.level)
+        assertEquals("never past the pin", fits, back.min())
+    }
+
+    /** A still scene woken once a second for three frames: the first is not told, the others come in time. */
+    @Test fun aFewFramesNowAndThenMoveNothing() {
+        val low = Learned.At(mid + 4, GfxTuner(presets, scenes).apply { update(auto) }.maxLevel, false)
+        val t = GfxTuner(presets, scenes) { low }.apply { update(auto) }
+        assertEquals(mid + 4, t.level)
+        for (s in 1..600) {
+            val at = s * 1000L
+            for (n in 1..2) t.pace(at + n * 33, false)
+            if (t.frame(at + 83, 50f)) t.update(auto)
+            assertEquals("after $s s", mid + 4, t.level)
+        }
+    }
+
+    /** Navigation has the CPU: the frames come late, though the GPU is quick with each. */
+    @Test fun lateFramesOfABusyCpuAreNoReasonToTryBetter() {
+        for (start in listOf(mid, mid + 4)) {
+            val of = GfxTuner(presets, scenes).apply { update(auto) }.maxLevel
+            val t = GfxTuner(presets, scenes) { Learned.At(start, of, false) }.apply { update(auto) }
+            var now = 0L
+            repeat(6000) {                         // ten minutes at 10 fps, 8 ms on the GPU
+                now += 100
+                t.pace(now, true)
+                if (t.frame(now, 8f)) t.update(auto)
+                assertEquals("at $now ms", start, t.level)
+            }
+            // the CPU free again: the way up is open
+            repeat(4000) { now += 33; t.pace(now, false); if (t.frame(now, 8f)) t.update(auto) }
+            assertTrue("level ${t.level}", t.level < start)
+        }
+    }
+
+    /** The debug load switched on in a view that kept its pace: no pace is told under it, so the old one must go. */
+    @Test fun aLoadPutOnMidwayIsSeen() {
+        val t = GfxTuner(presets, scenes).apply { update(auto) }
+        val now = headUnit(t, 0, 10) { 25f }
+        assertEquals(mid, t.level)
+        t.clearPace()
+        drive(t, now, 6, 26f, 25)
+        assertTrue("level ${t.level}", t.level > mid)
+    }
+
     /** What the owner asked of Auto: a quick unit gets «Висока» by itself, and has it at once the next time. */
     @Test fun aQuickUnitClimbsAndRemembers() {
         var kept: Learned.At? = null
@@ -152,7 +262,7 @@ class GfxTunerTest {
         val t = GfxTuner(presets, scenes).apply { update(auto) }
         val l = GfxTuner.logLine("main", t, 29, Surface.FULL, ua.megaopen.carview.gfx.Thermal.NONE, Preset.MID, 0, ua.megaopen.carview.gfx.Backend.GLES)
         assertTrue(l, Regex("^gfx level=5/\\d+ fps=29/30 p90=- scale=1\\.00 thermal=none ").containsMatchIn(l))
-        assertTrue(l, l.contains(" backend=gles frameSource=gpu"))
+        assertTrue(l, l.contains(" backend=gles frameSource=gpu late=0/0"))
     }
 
     @Test fun quantiles() {

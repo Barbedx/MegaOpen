@@ -75,6 +75,7 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
             if (n == field) return
             Log.i(TAG, "gfx load=$n ms a frame (was $field)")
             field = n
+            for (v in views) v.tuner.clearPace()   // frames in time without the load would hide it
         }
 
     private val fingerprint = Build.FINGERPRINT.orEmpty()
@@ -140,11 +141,15 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
                 val p90 = tuner.p90()
                 val by = if (p90 != null) "p90 ${fmt(p90)}" else "fastest of few ${fmt(tuner.judged())}"
                 val budget = tuner.params.budgetMs
+                val late = tuner.late
                 refresh(this)
-                note("gfx $name: level $before → ${tuner.level}/${tuner.maxLevel} ($by ms, budget ${fmt(budget)} ms)")
+                note("gfx $name: level $before → ${tuner.level}/${tuner.maxLevel} ($by ms, budget ${fmt(budget)} ms, fps $fpsNow, late $late)")
             }
             if (!wasLive) refreshAll()   // another view may now go to the small budget
         }
+
+        /** A drawn frame came in time, or [late]. With the debug load on nothing is told: the frame's time alone is judged. */
+        fun pace(late: Boolean) { if (loadMs == 0) tuner.pace(now(), late) }
 
         /** The frames drawn in the last second (for the log line and the test). */
         fun fps(n: Int) { fpsNow = n; onSecond?.invoke(n) }

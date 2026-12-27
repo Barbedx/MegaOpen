@@ -80,9 +80,16 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
      * The cost of each drawn frame, ms (the governor's input, gfx/Governor.FrameWindow): from
      * beginFrame until the GPU has finished it, seen through a fence polled on each display
      * frame, so the value is rounded up to the display's frame (16.7 ms at 60 Hz). Only some
-     * frames are measured (one fence in flight at a time); a still scene reports nothing.
+     * frames are measured (one fence in flight at a time, never the first after a sleep); a still scene reports nothing.
      */
     var onFrameMs: ((Float) -> Unit)? = null
+
+    /**
+     * Each drawn frame: did it come late, more than 1.25 of the cap's step after the one before
+     * it ([Pace])? The first after a sleep is not told. This and not [onFrameMs] says whether the unit keeps up: the
+     * latter also holds the wait in the pipeline (three display frames on a Mali-G57 at a steady 30 fps).
+     */
+    var onPace: ((late: Boolean) -> Unit)? = null
 
     /** Called with an error message when the scene cannot be built. */
     var onError: ((String) -> Unit)? = null
@@ -141,6 +148,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     private var running = false
     private var lastFrameNs = 0L
+    private val pace = Pace()
     private var t = 0.0
     private var wakeFrames = 3
     private var fpsCount = 0
@@ -353,6 +361,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
         if (running || scene == null || paused || !isAttachedToWindow || windowVisibility != VISIBLE) return
         running = true
         lastFrameNs = 0L
+        pace.sleep()
         Choreographer.getInstance().postFrameCallback(frame)
     }
 
@@ -370,7 +379,8 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             Choreographer.getInstance().postFrameCallback(this)
             val sc = scene ?: return
             pollFence(sc)
-            val minNs = 1_000_000_000L / fpsCap() - 2_000_000L
+            val stepNs = 1_000_000_000L / fpsCap()
+            val minNs = stepNs - 2_000_000L
             if (lastFrameNs != 0L && now - lastFrameNs < minNs) return
             val dt = if (lastFrameNs == 0L) 0f else ((now - lastFrameNs) / 1e9f).coerceAtMost(0.1f)
             lastFrameNs = now
@@ -383,7 +393,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
                 if (still == Still.NONE && (sc.still(true) or (extra?.still(true) == true))) still = Still.PENDING
                 if (canSleep(moving, wakeFrames, still == Still.PENDING, fence != null,
                         sc.rig.pending, extra?.pending == true, sc.parking)) stopLoop()
-                if (still != Still.PENDING) return
+                if (still != Still.PENDING) { pace.sleep(); return }
             }
             sc.clearTop = clearTop
             sc.clearBottom = clearBottom
@@ -400,7 +410,9 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
                 val x = extra
                 if (x != null) x.render(sc) else { sc.rig.reflect(); sc.renderer.render(sc.view) }
                 sc.renderer.endFrame()
-                if (onFrameMs != null && fence == null) { fence = sc.engine.createFence(); fenceFromNs = beganNs }
+                val late = pace.drawn(now, stepNs)
+                if (late != null) onPace?.invoke(late)
+                if (late != null && onFrameMs != null && fence == null) { fence = sc.engine.createFence(); fenceFromNs = beganNs }
                 fpsCount++
                 skipped = 0
                 if (!moving) settled++

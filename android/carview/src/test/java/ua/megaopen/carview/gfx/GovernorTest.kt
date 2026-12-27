@@ -50,6 +50,17 @@ class GovernorTest {
         assertEquals(1, w.size)
     }
 
+    @Test fun paceForgivesOneLateFrameInTen() {
+        val w = PaceWindow(2f)
+        assertFalse("nothing told", w.kept)
+        for (i in 0..19) w.add(i * 33L, late = i == 5 || i == 6)
+        assertTrue(w.kept)
+        w.add(700L, late = true)
+        assertFalse(w.kept)
+        w.add(5000L, late = false)             // everything older than 2 s is gone
+        assertTrue(w.kept)
+    }
+
     @Test fun fastFramesStayAtTheTop() {
         val g = Governor(rules, maxLevel = 8)
         run(g, FrameWindow(rules.windowS), 0, 60f, frameMs = 12f)
@@ -289,8 +300,65 @@ class GovernorTest {
         t = run(g, w, t, 25f, frameMs = 10f)          // the third swing pins instead of going up
         assertTrue(g.pinned)
         assertEquals(1, g.level)
-        run(g, w, t, 30f, frameMs = 80f)              // pinned: slow frames change nothing either
-        assertEquals(1, g.level)
+        run(g, w, t, 600f, frameMs = 10f)
+        assertEquals("nothing above a pin is tried", 1, g.level)
+    }
+
+    /** A governor pinned at 3 of 8, and the time. */
+    private fun pinnedAt3(w: FrameWindow): Pair<Governor, Long> {
+        val g = Governor(rules, maxLevel = 8, start = 3, triedBefore = true)
+        var t = run(g, w, 0, 62f, frameMs = 10f)      // the try
+        t = run(g, w, t, 1f, frameMs = 50f)           // too much
+        t = run(g, w, t, 65f, frameMs = 10f)
+        assertTrue(g.pinned)
+        assertEquals(3, g.level)
+        return g to t
+    }
+
+    @Test fun aPinnedLevelGoesDownUnderALoadAndComesBackToThePin() {
+        val w = FrameWindow(rules.windowS)
+        val (g, from) = pinnedAt3(w)
+        var t = run(g, w, from, 5f, frameMs = 50f)    // navigation beside
+        t = run(g, w, t, 3f, frameMs = 30f)           // and it holds there
+        val low = g.level
+        assertTrue("$low", low in 5..6)
+        t = run(g, w, t, 120f, frameMs = 30f)
+        assertEquals(low, g.level)
+        assertEquals("a drive's load is not what the unit holds", 3, g.home)
+        t = run(g, w, t, 50f, frameMs = 10f)
+        assertEquals("not in a hurry", low, g.level)
+        t = run(g, w, t, 200f, frameMs = 10f)
+        assertEquals("the load gone: back", 3, g.level)
+        run(g, w, t, 600f, frameMs = 10f)
+        assertEquals("and never past the pin", 3, g.level)
+    }
+
+    @Test fun aReturnThatHeldIsNoFailure() {
+        val w = FrameWindow(rules.windowS)
+        val (g, from) = pinnedAt3(w)
+        var t = from
+        // eight loads in a drive, ten minutes apart: each time back at a notch a minute, as after the first
+        repeat(8) { n ->
+            t = run(g, w, t, 3f, frameMs = 50f)
+            t = run(g, w, t, 3f, frameMs = 10f)       // the window still holds slow frames
+            val low = g.level
+            assertTrue("load $n: $low", low in 4..5)
+            t = run(g, w, t, 70f * (low - 3), frameMs = 10f)
+            assertEquals("back after load $n", 3, g.level)
+            t = run(g, w, t, 600f, frameMs = 10f)
+        }
+    }
+
+    @Test fun aLoadThatStaysDoesNotSwingAPinnedLevel() {
+        val w = FrameWindow(rules.windowS)
+        val (g, from) = pinnedAt3(w)
+        val levels = ArrayList<Int>()
+        var t = from
+        // two hours: 4 is quick enough to try 3, and 3 is too slow each time
+        while (t < from + 7_200_000L) t = run(g, w, t, 0.2f, frameMs = if (g.level > 3) 10f else 50f, levels = levels)
+        val tries = levels.zipWithNext().count { (a, b) -> b < a }
+        assertTrue("$tries tries", tries in 5..12)
+        assertTrue("one or two notches", levels.max() <= 5)
     }
 
     @Test fun aSmallerLadderCapsTheLevel() {
@@ -308,7 +376,7 @@ class GovernorTest {
             w.notches.take(w.mid))
         assertEquals(Ladder.Notch.SHADOWS_BLOB, w.notches.last())
         assertTrue(w.notches.indexOf(Ladder.Notch.LIGHTS_DOWN) > w.notches.indexOf(Ladder.Notch.SURFACE_DOWN))
-        assertEquals(4, w.notches.count { it == Ladder.Notch.SCALE_DOWN })
+        assertEquals(5, w.notches.count { it == Ladder.Notch.SCALE_DOWN })
         assertEquals(5, Ladder.of(high, rules, Surface.SMALL).notches.count { it == Ladder.Notch.SCALE_DOWN })
         // «Середня» is a rung of the way from «Висока», to the last key (the mesh is not the governor's)
         assertEquals(presets[Preset.MID].copy(detail = high.detail), Ladder.apply(high, w.mid, rules, Surface.FULL))

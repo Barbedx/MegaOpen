@@ -24,6 +24,9 @@ where.
   UCH (10058, `UCH_84_J84_05_00`), in the phase 2 UCH files (`UCH_84P2_85_V2`..`V9_3`) or in the roof's `UCT_E84_SERIE_3`. Phase 2 has two window
   bits phase 1 has not: «Avec relevage auto vitres» (`3B A0 41`), «Avec liaison multifonction» (`3B A0 3E`). The roof's «Window Mode»
   (`21 0D` byte 5: 170 «after 1s», 255 «after second push») is about its button. This car's `21 0D` was never read: not in the logs.
+- **2026-12-27 (#650): the graphics test takes much memory.** The app's PSS on the head unit: 450-640 MB in a drive, up to 1182 MB in
+  «Тест графіки» at «Ультра» (log `hu-851907/2026-12-27/run-20261227-133513`, `gfx level=` lines). No crash seen. Where: `GfxTest`, `scale` 2 with `taa`.
+- **2026-12-27 (#650): the effects' cost in ms misleads** (`EffectRuns.effectRow` `deltaMs`): it holds the pipeline's wait; `offFps` / `onFps` in the same row are right.
 - **2026-12-27 (#555, #468): before the next board firmware is released, check on a board** updated from 2.0.15: the owner's own
   signals and the rows of the «Car» screen are still there (`SIG_USER_0` moved down by 6 when `SIG_DDT_0..5` went; the rows are stored
   by name, `carSigN0..2`, so they should be), and the «Firmware» row in the panel menu's Service shows on the real display. Neither seen on hardware yet.

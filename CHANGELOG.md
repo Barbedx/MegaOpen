@@ -8,9 +8,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ### Added
 - **The board's version in the panel menu**: Service › Firmware, read-only (needs the next board image).
 
-## [2.1.0] - 2026-12-25
+## [2.1.0] - 2026-12-27
 
-Companion only: the board stays on 2.0.15 (no board image in this release). Checked by unit tests and in the emulator; **not yet measured on a head unit** (fps, heat, memory).
+Companion only: the board stays on 2.0.15 (no board image in this release). In short, against 2.0.19: actuator tests and resets in «Діагностика», a new 3D view with graphics settings, the street map, «Гра», the refuel window.
+
+What was checked: unit tests and the emulator. On the owner's head unit rc3 ran and its graphics test was read («Низька» and «Середня» hold 30 fps in the test's small picture; «Середня» over the whole screen gave 7-12 fps in dark scenes); «Авто» was corrected after that and has not been there yet. **No test and no reset of «Діагностика» was run on a real block yet.** Not in it: the roof, writes to blocks, a stop for the windows' test.
 
 ### Added
 - **Actuator tests in «Діагностика»** (rc3): a block's «Тести виконавчих механізмів», as in pyren; the engine's has the motorised throttle (AC027, `30 25 00 05`). Armed and standing, the ignition on, the engine stopped; the block's answers are shown while the test runs. Not yet run on a real block.
@@ -38,6 +40,7 @@ Companion only: the board stays on 2.0.15 (no board image in this release). Chec
 - **The car is loaded once**: its mirror image is the same model.
 
 ### Fixed
+- **«Авто» gave away the picture for nothing** on the owner's head unit: it took the wait in the GPU's queue (50 ms at a steady 30 fps) for load, went to the lowest level in every scene and never remembered one. It goes by whether the frames come in time now, stops at the first level that holds 30 fps, remembers it, and lowers the resolution down to half before it takes effects away. A level it settled on still gives way to a new load (navigation beside, a heavier scene) and comes back when the load is gone. The `gfx` log lines carry `late=`: the late frames of the last two seconds.
 - **«Вулиця вдень» looks like a day**: a blue sky, sun on the houses, far less haze; the headlamps hardly show in it.
 - **The turned view no longer goes into trees, houses or a tunnel's wall**: the camera comes closer to the car and slowly goes back (`world/Solid.kt`).
 - **No old streets round the car** when GPS has been silent for 15 s, and none of the demo's after the demo ends.

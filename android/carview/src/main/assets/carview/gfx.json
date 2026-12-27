@@ -25,9 +25,9 @@
     ]
   },
   "governor": {
-    "_doc": "Down: p90 over downOver x budget for downHoldS. Up: p90 under upUnder x the next notch's budget for upHoldS back to the level known to hold (home), homeHoldS past it. swingsToPin down-then-up reversals pin the level for the session. homeHoldS of drawing on one level makes it home (remembered). Hot (thermal moderate and up): one notch down at once and one every heatEveryS, given back one per upHoldS when it is cool again. p90 over the last windowS of drawn frames.",
+    "_doc": "Down: p90 over downOver x budget for downHoldS. Up: p90 under upUnder x the next notch's budget for upHoldS back to the level known to hold (home), homeHoldS past it. swingsToPin down-then-up reversals pin the level for the session: never above it, still down under a load and back to it, homeHoldS a notch (doubled by each return that fails). homeHoldS of drawing on one level makes it home (remembered). Hot (thermal moderate and up): one notch down at once and one every heatEveryS, given back one per upHoldS when it is cool again. p90 over the last windowS of drawn frames.",
     "windowS": 2, "downOver": 1.25, "downHoldS": 2, "upUnder": 0.7, "upHoldS": 20, "swingsToPin": 3, "homeHoldS": 60, "heatEveryS": 60,
-    "scaleStep": 0.1, "scaleFloor": 0.6, "scaleFloorSmall": 0.5
+    "scaleStep": 0.1, "scaleFloor": 0.5, "scaleFloorSmall": 0.5
   },
   "thermal": { "_doc": "moderate: Auto gives a notch a minute (governor); severe: low and severeFps, even by hand; critical: criticalFps.",
     "severeFps": 30, "criticalFps": 15 },
