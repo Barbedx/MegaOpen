@@ -69,7 +69,7 @@ describe('BoardLink', () => {
     expect(await link.request('2103')).toBe('7F2112');
     expect(await link.request('2103')).toBe('7F2112');
     expect(unsupported).toBe(1);
-    expect(await link.request('3B0101')).toBe('7F3B31');
+    expect(await link.modify({ none: 'a test' }, () => link.request('3B0101'))).toBe('7F3B31');
     expect(await link.request('114001')).toBe('7F1111');
     expect(b.reqs()).not.toContain('114001');
   }, 10000);
@@ -104,7 +104,7 @@ describe('BoardLink', () => {
     it(`surfaces the refusal ${code}`, async () => {
       const b = fakeBoard(() => ({ refuse: code }));
       const link = await open(b.port);
-      const err = await link.request('2E0101AA').catch((e: unknown) => e);
+      const err = await link.modify({ none: 'a test' }, () => link.request('2E0101AA')).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(BoardRefused);
       expect((err as BoardRefused).code).toBe(code);
       expect((err as BoardRefused).message).toContain(BOARD_REFUSALS[code]);

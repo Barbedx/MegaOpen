@@ -39,6 +39,7 @@ describe('what was there before the first write', () => {
     expect(JSON.parse(file)).toEqual({ k: '[{"id":"a","undo":"3B0101"}]' });
     room = false;
     expect(() => keepFirst<W>(keptStore, 'k', [{ id: 'b', undo: '3B0301' }])).toThrow('не збереглися');
+    expect(keepFirst<W>(keptStore, 'k', [{ id: 'a', undo: '3B0109' }])).toHaveLength(1); // kept already: it is on the disk
     file = '{"k":';
     room = true;
     expect(() => keepFirst<W>(keptStore, 'k', [{ id: 'b', undo: '3B0301' }])).toThrow('пошкоджено');

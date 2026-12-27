@@ -8,7 +8,7 @@ import { blockKey, keepFirst, keptStore, loadKept, saidBy, type First } from '..
 import { RISK_TEXT, risksOf } from '../diag/risk';
 import { boardNever } from '../diag/boardLink';
 import { browserXml } from '../db/xml';
-import { DemoLink, negativeText } from '../diag/link';
+import { DemoLink, negativeText, type Copy } from '../diag/link';
 import { canTarget, isoTarget, type Car, type CarEcu, saveCar } from '../diag/scan';
 import { WATCH_NO, watchAsk, watchedAs, type WatchAsk } from '../diag/watch';
 import { demoShape, EcuSession, encodeParam, faultCount, parseDump, udsStatusBits, type CodeInfo, type CommandResult, type FaultHit, type FaultList, type ParamType } from '../diag/session';
@@ -437,7 +437,7 @@ function faultsView(ctx: EcuCtx): View {
             if (!(await confirm('Стерти несправності?', 'Блок забуде всі запам\'ятовані несправності. Присутні з\'являться знову.', 'Стерти', true))) return;
             const plan = await session.planCommand(erase);
             if (!(await boardArmFor(session.preview(plan, '')))) return;
-            const res = await session.execCommand(plan, '');
+            const res = await session.execCommand(plan, '', { none: 'стирання несправностей' });
             for (const s of res.steps) log(`стирання: ${s.request} -> ${s.response || 'немає відповіді'} ${negativeText(s.response)}`);
             toast(res.ok ? 'несправності стерто' : `блок відмовив: ${negativeText(res.steps[res.steps.length - 1]?.response ?? '') || 'немає відповіді'}`, !res.ok);
             refresh();
@@ -534,9 +534,10 @@ export class Kept {
     return loadKept<Before & First>(keptStore, this.key)[0] ?? null;
   }
 
-  /** What stops a write: the base can read what it changes, and the block did not answer. '' nothing. */
+  /** What stops a write: the base can read what it changes, and the block did not answer. '' nothing; a test changes nothing kept. */
   stop(command: Command, b: Before | null): string {
-    const no = b && replaces(this.ctx.def, command) ? unread(this.ctx.def, this.what, b) : [];
+    const no = !b ? [] : replaces(this.ctx.def, command) ? unread(this.ctx.def, this.what, b)
+      : this.any && !Object.keys(b.raw).length && !isActuatorTest(this.ctx.def, command.name) ? ['жодної відповіді'] : [];
     return no.length ? `Запис не зроблено: блок не віддав теперішніх даних (${no.join(', ')}), тож повернути їх було б нізвідки.` : '';
   }
 
@@ -548,10 +549,14 @@ export class Kept {
     return readBefore(this.ctx.session, this.what, localTime());
   }
 
-  keep(b: Before): void {
-    if (Object.keys(b.raw).length) keepFirst(keptStore, this.key, [{ ...b, id: 'first' }]);
-    log(`було: ${inLog(b)}`);
-    this.show(b);
+  /** What the link keeps before the command goes ([WriteGate]). */
+  copy(b: Before | null): Copy {
+    if (!b || !Object.keys(b.raw).length) return { none: this.any ? 'блок не віддав значень' : 'база не має чим їх прочитати' };
+    return { keep: () => {
+      keepFirst(keptStore, this.key, [{ ...b, id: 'first' }]);
+      log(`було: ${inLog(b)}`);
+      this.show(b);
+    } };
   }
 
   /** The block may be starting again after the command: a few tries, then what there is. */
@@ -664,8 +669,7 @@ async function vinScenario(ctx: EcuCtx, command: Command, root: HTMLElement): Pr
       ], [{ label: 'Скасувати' }, { label: 'Записати', danger: true }]);
       if (ok !== 1 || !(await boardArmFor(reqs))) return;
       log(`# запис VIN ${command.codeMR}: ${old || '?'} -> ${vin}`);
-      kept.keep(before);
-      const res = await session.execCommand(plan, param);
+      const res = await session.execCommand(plan, param, kept.copy(before));
       for (const s of res.steps) log(`${s.request} -> ${s.response || 'немає відповіді'} ${negativeText(s.response)}`);
       const got = await showVin();
       const last = res.steps[res.steps.length - 1]?.response ?? '';
@@ -674,7 +678,7 @@ async function vinScenario(ctx: EcuCtx, command: Command, root: HTMLElement): Pr
         h('div', { class: res.ok ? 'ok' : 'error' }, res.ok ? 'Блок прийняв запис.' : refusal(last) || 'Блок не відповів на запис.'),
         res.ok ? h('div', { class: got === vin ? 'ok' : 'warn' }, got === vin ? `Прочитано назад: ${got}, збігається.` : got ? `Прочитано назад: ${got}. Це не те, що записано.` : 'Після запису VIN не прочитався: звірити не вийшло.') : '',
       );
-    }) }, 'Записати VIN'))),
+    }, result) }, 'Записати VIN'))),
     result,
     kept.el,
   );
@@ -777,12 +781,11 @@ function commandView(ctx: EcuCtx, command: Command): View {
         );
         if (ok !== 1 || !(await boardArmFor(reqs))) return;
         log(`# команда ${command.codeMR} ${command.label}`);
-        if (before) kept.keep(before);
         const live = h('pre', {}, reqs[0]);
         result.replaceChildren(h('h3', {}, 'Виконується…'), live);
         let res: CommandResult;
         try {
-          res = await session.execCommand(plan, param, (req, rsp, status) => {
+          res = await session.execCommand(plan, param, kept.copy(before), (req, rsp, status) => {
             live.textContent = `${req}\n→ ${rsp || 'немає відповіді'}${status ? ` · ${status}` : ''}`;
           }, reqs);
         } catch (e) {

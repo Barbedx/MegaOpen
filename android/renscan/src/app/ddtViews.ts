@@ -2,7 +2,7 @@
 import { blobSource, Pack } from '../db/pack';
 import { BoardRefused, needsArm } from '../diag/boardLink';
 import { blindWrite, ddtRisks, fillWrite, identOf2180, identOf22, isLive, isRead, isWrite, listOf, packRequest, pickDdt, rawFrom, rawOf, readerOf, recordOf, requestScreen, textOf, valueNow, wanted, whyNot, writeBack, type DdtFile, type DdtHead, type DdtIdent, type DdtScreen, type FilledWrite, type Now } from '../diag/ddt';
-import { isPositive, negativeText } from '../diag/link';
+import { isPositive, negativeText, type Copy } from '../diag/link';
 import { keepFirst, keptStore, loadKept, type First } from '../diag/kept';
 import { RISK_TEXT } from '../diag/risk';
 import { act, armRow, boardArmFor, dialog, h, log, message, push, refresh, sleep, toast, type View } from './core';
@@ -207,7 +207,6 @@ function screenView(d: Ddt, s: DdtScreen): View {
           const changes = list.filter((x) => needsArm(x.hex));
           const writes = list.flatMap((x) => (x.fill ? [{ ...x, fill: x.fill }] : []));
           if (changes.length) {
-            const at = new Date().toLocaleString('uk');
             const row = (n: string, v: string) => h('div', { class: 'item' }, h('span', { class: 'grow' }, n), h('span', { class: 'value' }, v));
             const rows: HTMLElement[] = [];
             // A write DDT describes no fields of: its bytes go as the base has them.
@@ -229,37 +228,40 @@ function screenView(d: Ddt, s: DdtScreen): View {
               h('p', { class: 'muted small' }, 'Буде надіслано:'), h('pre', {}, list.map((x) => x.hex).join('\n')),
             ], [{ label: 'Скасувати' }, { label: 'Надіслати', danger: true }]);
             if (ok !== 1 || !(await boardArmFor(changes.map((x) => x.hex)))) return;
-            if (writes.length) {
-              keepFirst<KeptWrite>(keptStore, keptKey, writes.map((x) => ({
-                id: `${x.name}|${x.fill.pick?.data ?? ''}`, name: x.name, at, undo: x.fill.undo, record: x.rec,
-                items: x.fill.items.map((i) => ({ name: i.name, raw: i.was.toString(16) })),
-              })));
-              for (const [q, a] of got) log(`було: ${q}:${a}`);
-            }
           }
           log(`# DDT ${d.head.f} › ${s.n} › ${title}`);
           const out: HTMLElement[] = [];
           let good = true;
-          for (const x of list) {
-            let rsp = '';
-            let refused = '';
-            if (x.hex.startsWith('10')) session = true;
-            try {
-              rsp = x.hex.startsWith('10') ? await link.startSession(x.hex) : await link.slow(() => link.request(x.hex, { cache: false, delayMs: x.delay > 0 ? Math.max(1000, x.delay) : 0 }));
-            } catch (e) {
-              if (!(e instanceof BoardRefused)) throw e;
-              refused = message(e);
+          const at = new Date().toLocaleString('uk');
+          const copy: Copy = writes.length ? { keep: () => {
+            keepFirst<KeptWrite>(keptStore, keptKey, writes.map((x) => ({
+              id: `${x.name}|${x.fill.pick?.data ?? ''}`, name: x.name, at, undo: x.fill.undo, record: x.rec,
+              items: x.fill.items.map((i) => ({ name: i.name, raw: i.was.toString(16) })),
+            })));
+            for (const [q, a] of got) log(`було: ${q}:${a}`);
+          } } : { none: 'це не запис' };
+          await link.modify(copy, async () => {
+            for (const x of list) {
+              let rsp = '';
+              let refused = '';
+              if (x.hex.startsWith('10')) session = true;
+              try {
+                rsp = x.hex.startsWith('10') ? await link.startSession(x.hex) : await link.slow(() => link.request(x.hex, { cache: false, delayMs: x.delay > 0 ? Math.max(1000, x.delay) : 0 }));
+              } catch (e) {
+                if (!(e instanceof BoardRefused)) throw e;
+                refused = message(e);
+              }
+              log(`${x.hex} -> ${rsp || refused || 'немає відповіді'} ${negativeText(rsp)}`);
+              show(x.name, rsp);
+              const ok = isPositive(x.hex, rsp);
+              good &&= ok;
+              if (changes.length || !ok) out.push(h('div', { class: ok ? 'ok' : 'error' }, `${x.hex.length > 24 ? `${x.hex.slice(0, 24)}…` : x.hex}: ${ok ? 'блок прийняв' : refused || refusal(rsp) || negativeText(rsp) || 'блок не відповів'}`));
+              if (!ok) {
+                if (x !== list[list.length - 1]) out.push(h('div', { class: 'warn' }, 'Далі не надсилали.'));
+                break;
+              }
             }
-            log(`${x.hex} -> ${rsp || refused || 'немає відповіді'} ${negativeText(rsp)}`);
-            show(x.name, rsp);
-            const ok = isPositive(x.hex, rsp);
-            good &&= ok;
-            if (changes.length || !ok) out.push(h('div', { class: ok ? 'ok' : 'error' }, `${x.hex.length > 24 ? `${x.hex.slice(0, 24)}…` : x.hex}: ${ok ? 'блок прийняв' : refused || refusal(rsp) || negativeText(rsp) || 'блок не відповів'}`));
-            if (!ok) {
-              if (x !== list[list.length - 1]) out.push(h('div', { class: 'warn' }, 'Далі не надсилали.'));
-              break;
-            }
-          }
+          });
           if (writes.length && good) {
             const rows: HTMLElement[] = [];
             let same = true;
@@ -302,7 +304,7 @@ function screenView(d: Ddt, s: DdtScreen): View {
           h('div', { class: 'list' }, ...all.flatMap((w) => (w.items.length ? w.items.map((i) => ({ n: i.name, v: word(i.name, BigInt(`0x${i.raw}`)) })) : [{ n: w.name, v: w.record || 'не прочитано' }])
             .map((i) => h('div', { class: 'item' }, h('span', { class: 'grow' }, i.n, h('div', { class: 'help' }, w.at)), h('span', { class: 'value' }, i.v))))),
           h('div', { class: 'row' },
-            back.length ? h('button', { class: 'danger', onclick: act(() => (busy ? undefined : send('Повернути, як було?', back.map((w) => ({ name: w.name, delay: 0, hex: w.undo! })), ''))) }, 'Повернути, як було') : null,
+            back.length ? h('button', { class: 'danger', onclick: act(() => (busy ? undefined : send('Повернути, як було?', back.map((w) => ({ name: w.name, delay: 0, hex: w.undo! })), '')), result) }, 'Повернути, як було') : null,
             forget(keptKey, showKept)),
           back.length < all.length ? h('p', { class: 'muted small' }, 'Не все з цього повертається кнопкою: блок віддає частину даних в іншому вигляді.') : null,
         ].filter((x) => x !== null) : []));
@@ -357,13 +359,8 @@ function screenView(d: Ddt, s: DdtScreen): View {
           const btn = h('button', { class: change ? 'danger' : '', onclick: act(async () => {
             if (busy) return;
             said.textContent = names;
-            try {
-              await send(name, sends.map(([n, delay]) => toSend(n, delay)), msg);
-            } catch (e) {
-              said.textContent = message(e);
-              throw e;
-            }
-          }) }, name);
+            await send(name, sends.map(([n, delay]) => toSend(n, delay)), msg);
+          }, result) }, name);
           const why = sends.map(([n]) => whyNot(d.head.tx, file.req[n]) || blindWrite(file, file.req[n])).find((x) => x) ?? '';
           said.textContent = why || names;
           if (why) btn.disabled = true;

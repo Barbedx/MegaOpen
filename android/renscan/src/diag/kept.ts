@@ -22,7 +22,7 @@ const all = (): Record<string, string> => {
   }
 };
 const save = (v: Record<string, string>): void => {
-  if (!keptFile.write(JSON.stringify(v))) throw new Error('старі значення не збереглися: перевірте вільне місце');
+  if (!keptFile.write(JSON.stringify(v))) throw new Error('старі значення не збереглися, перевірте вільне місце');
 };
 export const keptStore = {
   getItem: (key: string): string | null => all()[key] ?? null,
@@ -60,10 +60,10 @@ export function loadKept<T extends First>(store: Store, key: string): T[] {
   }
 }
 
-/** `items` added to what is kept; an item kept already stays as it was. Gives all of them. */
+/** `items` added to what is kept; an item kept already stays as it was, and lies on the disk. Throws when a new one did not get there. */
 export function keepFirst<T extends First>(store: Store, key: string, items: T[]): T[] {
   const all = loadKept<T>(store, key);
-  for (const i of items) if (!all.some((x) => x.id === i.id)) all.push(i);
-  store.setItem(key, JSON.stringify(all));
-  return all;
+  const fresh = items.filter((i, n) => !all.some((x) => x.id === i.id) && items.findIndex((x) => x.id === i.id) === n);
+  if (fresh.length) store.setItem(key, JSON.stringify([...all, ...fresh]));
+  return [...all, ...fresh];
 }

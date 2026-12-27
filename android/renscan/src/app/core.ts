@@ -392,8 +392,8 @@ export async function confirm(title: string, textBody: string, yes = 'Так', d
   return (await dialog(title, [h('p', {}, textBody)], [{ label: 'Скасувати' }, { label: yes, danger }])) === 1;
 }
 
-/** Run an action from a button: errors become a toast and a log line. */
-export function act(fn: () => unknown | Promise<unknown>): () => void {
+/** Run an action from a button: errors become a toast and a log line, and stay in `box` when the action has one. */
+export function act(fn: () => unknown | Promise<unknown>, box?: HTMLElement): () => void {
   let running = false;
   return () => {
     if (running) return;
@@ -403,6 +403,7 @@ export function act(fn: () => unknown | Promise<unknown>): () => void {
       .catch((e: unknown) => {
         log(message(e), 'err');
         toast(message(e), true);
+        box?.replaceChildren(h('div', { class: 'error' }, message(e)));
       })
       .finally(() => (running = false));
   };

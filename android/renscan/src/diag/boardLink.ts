@@ -4,8 +4,10 @@
  * there is no ELM in between. K-line ECUs are out of its reach. The way to the board is a
  * BoardPort: inside MegaOpen Companion, the app's bridge (transport/companionBridge.ts).
  */
-import type { CanTarget, DiagLink, IsoTarget } from './link.ts';
-import { READ_SERVICES } from './link.ts';
+import type { CanTarget, Copy, DiagLink, IsoTarget } from './link.ts';
+import { ARMED_SERVICES, READ_SERVICES, WriteGate } from './link.ts';
+
+export { needsArm } from './link.ts';
 
 export interface BoardStatus {
   /** The app has the board on USB. */
@@ -60,10 +62,6 @@ export class BoardRefused extends Error {
   }
 }
 
-/** Services the board only lets through while writes are armed (its modify tier). */
-export const ARMED_SERVICES = ['14', '04', '2E', '3B', '30', '2F', '31', '32', '33', '27', '11', '08', '23'];
-export const needsArm = (req: string) => ARMED_SERVICES.includes(req.replace(/\s/g, '').slice(0, 2).toUpperCase());
-
 /** The blocks the board reaches (src/diag/ObdGate.cpp, PAIRS): a request to any other address is refused. */
 export const BOARD_TX = ['740', '742', '743', '744', '745', '74B', '74D', '751', '752', '755', '7E0', '7E1', '7E2'];
 
@@ -93,6 +91,7 @@ export class BoardLink implements DiagLink {
   private timeoutMs = DEFAULT_TIMEOUT;
   private cache = new Map<string, string>();
   private unsupported = new Map<string, string>();
+  private readonly gate = new WriteGate();
   /** Malformed ISO-TP replies the board reported ("bad"). */
   badReplies = 0;
 
@@ -197,6 +196,7 @@ export class BoardLink implements DiagLink {
     if (!hexOnly(req) || req.length % 2) throw new Error(`невірний запит "${req}"`);
     if (!this.target) throw new Error('блок не відкрито');
     if (req.startsWith('1140')) return '7F1111'; // configuration reset, blocked as in pyren
+    this.gate.check(req);
     const cacheable = opts.cache !== false && READ_SERVICES.includes(req.slice(0, 2));
     if (cacheable && this.cache.has(req)) return this.cache.get(req)!;
     if (this.unsupported.has(req)) return this.unsupported.get(req)!;
@@ -236,6 +236,10 @@ export class BoardLink implements DiagLink {
     if (rsp.startsWith('7F') && ['11', '12'].includes(rsp.slice(4, 6)) && isRead) this.unsupported.set(req, rsp);
     if (cacheable && rsp && !rsp.startsWith('7F')) this.cache.set(req, rsp);
     return rsp;
+  }
+
+  modify<T>(copy: Copy, fn: () => Promise<T>): Promise<T> {
+    return this.gate.run(copy, fn);
   }
 
   /** Longest board timeout: for commands whose answer may take a while. */

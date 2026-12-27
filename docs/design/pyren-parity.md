@@ -69,7 +69,12 @@ DDT and pyren fill a write's missing values from the base. Here (`fillWrite`, `k
 screen. The first copy stays: a second write and «Повернути, як було» do not replace it, «Забути» does. The block's
 identification is not its serial number: two blocks of one part number in one car record are not told apart. A car
 scanned anew is a new record: what was kept stays with the old one, in the list of cars.
-They lie in the app's `kept.json`, synced to the disk before the write goes; not kept, no write. Not in WebView's storage:
+They lie in the app's `kept.json`, synced to the disk before the write goes. **One door** (`WriteGate`, `link.ts`):
+the link sends a changing request only inside `modify(copy, …)`, which saves the copy first; not saved, nothing goes
+and the reason stays on the screen. Every path uses it (commands and configuration, the VIN, the injectors' codes, a
+repair, the DDT screens, both ways back), and one that forgets is refused by the link (`tests/writes.test.ts` presses
+each on its own screen). What replaces nothing says so (`none`): clearing faults, an actuator test, a command the base
+has no reading for. Not in WebView's storage:
 after a power cut it was seen (emulator, 2026-12-27) to start empty every time, and the next copy would have been of
 changed values.
 

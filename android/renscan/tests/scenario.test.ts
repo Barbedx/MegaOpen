@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { loadEcuDef, type EcuDef } from '../src/db/ecuDef';
 import { Pack } from '../src/db/pack';
 import type { DbIndex } from '../src/db/types';
-import { injectorCodes, injectorParam, obdTest, parseScenario, partsOf, repairButtons, repairWrite, scenarioFile, scenarioKind, type Scenario } from '../src/diag/scenario';
+import { injectorCodes, injectorParam, obdTest, obdVerdict, parseScenario, partsOf, repairButtons, repairWrite, scenarioFile, scenarioKind, type Scenario } from '../src/diag/scenario';
 import { BoardLink, type BoardPort } from '../src/diag/boardLink';
 import { EcuSession } from '../src/diag/session';
 import { fileSource, nodeXml } from '../tools/node-io';
@@ -65,6 +65,39 @@ describe('the scenarios of the base', () => {
   });
 });
 
+describe('what an OBD test ended with', () => {
+  for (const lang of ['RU', 'GB', 'UK']) {
+    it(`each state the block can give is said by the base's own words, and only the good one is green (${lang})`, async () => {
+      const own = JSON.parse(readFileSync(`../app/src/main/assets/renscan/lang/${lang}.json`, 'utf8')) as Record<string, string>;
+      let n = 0;
+      for (const id of ['10016', '10104']) {
+        const def = await loadEcuDef(pack, index.ecus[id], own, nodeXml);
+        for (const c of Object.values(def.commands).filter((x) => x.scenario && scenarioKind(x) === 'sondeo21')) {
+          const t = obdTest(def, parseScenario(nodeXml(await pack.text(scenarioFile(c)))), own)!;
+          n++;
+          // the four results of the state itself (its values 2..5), by the numbers of the base's texts
+          const v = def.states[t.result.name].values;
+          expect(['2', '3', '4', '5'].map((k) => obdVerdict(t, v[k]))).toEqual([
+            { cls: 'warn', text: own['23638'] },  // not done
+            { cls: 'warn', text: own['23639'] },  // in between
+            { cls: 'ok', text: own['23640'] },
+            { cls: 'error', text: own['23641'] },
+          ]);
+          // "inactive", "active", nothing read: no result, so nothing green
+          for (const r of [v['0'], v['1'], '']) expect(obdVerdict(t, r).cls).toBe('warn');
+        }
+      }
+      expect(n).toBeGreaterThan(2);
+    });
+  }
+  it('a text that is a part of another one does not take its meaning', () => {
+    const t = { messages: [{ value: 'STATE 10', text: 'good', id: '23640' }, { value: 'STATE 1', text: 'bad', id: '23641' }] };
+    expect(obdVerdict(t, 'STATE 1')).toEqual({ cls: 'error', text: 'bad' });
+    expect(obdVerdict(t, 'STATE')).toMatchObject({ cls: 'warn' });
+    expect(obdVerdict(t, 'STATE').text).toContain('STATE');
+  });
+});
+
 describe('a test longer than a hundred answers', () => {
   it('is not failed: the block still says it is at it', async () => {
     const { def } = await load('10016', 'sondeo21');
@@ -85,7 +118,7 @@ describe('a test longer than a hundred answers', () => {
     await link.openCan({ dst: '7A', tx: '7E0', rx: '7E8', brp: '0' });
     const s = new EcuSession(def, link);
     for (const x of Object.values(def.services)) Object.assign(x, { delay: '0', startNextDelay: '', repeatNextDelay: '' });
-    const res = await s.execCommand(await s.planCommand(c), '');
+    const res = await s.execCommand(await s.planCommand(c), '', { none: 'a test' });
     expect(polls).toBeGreaterThanOrEqual(100);
     expect(res).toMatchObject({ running: true });
   }, 60000);

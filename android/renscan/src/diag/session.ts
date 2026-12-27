@@ -6,7 +6,7 @@ import type { Command, DataRef, EcuDef, Fault, Mnemonic, Service } from '../db/e
 import { evalFormula, mnemonicHex, type ValueSource } from '../db/values.ts';
 import { BoardRefused } from './boardLink.ts';
 import { FLAGS_OF, UNIQUE } from './flags.ts';
-import { isPositive, negativeText, type DiagLink } from './link.ts';
+import { isPositive, negativeText, type Copy, type DiagLink } from './link.ts';
 import { dtcRequest, faultRecords, type FaultRecord } from './scan.ts';
 
 export interface FaultHit {
@@ -589,14 +589,14 @@ export class EcuSession {
     return plan.services.map((s) => (s.params === 1 ? requestWith(this.def.services[s.id], param) : s.request));
   }
 
-  /** `reqs`: the requests as [preview] gave them, or with the block's own bytes in them (keepRest). */
-  async execCommand(plan: CommandPlan, param: string, onReply?: (req: string, rsp: string, status: string) => void, reqs = this.preview(plan, param)): Promise<CommandResult> {
+  /** `copy`: what is kept before it goes. `reqs`: the requests as [preview] gave them, or with the block's own bytes in them (keepRest). */
+  async execCommand(plan: CommandPlan, param: string, copy: Copy, onReply?: (req: string, rsp: string, status: string) => void, reqs = this.preview(plan, param)): Promise<CommandResult> {
     if (plan.scenario) throw new Error('це сценарій, він ще не підтримується');
     if (plan.services.length === 0) throw new Error('у команди немає запитів');
     const steps: CommandResult['steps'] = [];
     let ok = true;
     let running = false;
-    await this.link.slow(async () => {
+    await this.link.modify(copy, () => this.link.slow(async () => {
       for (const [i, ps] of plan.services.entries()) {
         const s = this.def.services[ps.id];
         if (ps.params > 1) {
@@ -610,7 +610,7 @@ export class EcuSession {
         if (r.running) running = true;
         if (!done) ok = false;
       }
-    });
+    }));
     this.link.clearCache();
     return { ok, running, steps };
   }

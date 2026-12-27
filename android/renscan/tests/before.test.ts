@@ -51,7 +51,7 @@ describe('what a command changes is kept', () => {
     expect(before.rows[low].text).not.toBe('');
     expect(before.rows.find((r) => r.code === 'ET051')!.text).toBe(''); // 21A7 did not answer: said so, not invented
     expect(Object.keys(before.raw)).toEqual(['21A2']);
-    const res = await s.execCommand(await s.planCommand(def.commands.R005), '');
+    const res = await s.execCommand(await s.planCommand(def.commands.R005), '', { none: 'a test' });
     expect(res).toMatchObject({ ok: true, steps: [{ request: '11FF', response: '5100' }] });
     const at = sent.length;
     const now = await readBefore(s, refs, 't');
@@ -92,7 +92,7 @@ async function run(d: EcuDef, c: string, m: ReturnType<typeof memory>, tx: strin
   const before = await readBefore(s, t, 't');
   const plan = await s.planCommand(cmd);
   const reqs = s.preview(plan, param);
-  const res = await s.execCommand(plan, param);
+  const res = await s.execCommand(plan, param, { none: 'a test' });
   const now = await readBefore(s, t, 't');
   return { before, now, reqs, res, verdict: verify(cmd, reqs, input, before, now) };
 }
@@ -148,7 +148,7 @@ describe('a write is kept, read back and compared', () => {
     expect(s.preview(plan, 'AA')).toEqual(['3B0DAAFFFF']);
     const reqs = keepRest(d, c, s.preview(plan, 'AA'), b);
     expect(reqs).toEqual(['3B0DAAAA01']);
-    const res = await s.execCommand(plan, 'AA', undefined, reqs);
+    const res = await s.execCommand(plan, 'AA', { none: 'a test' }, undefined, reqs);
     expect(res.steps[0].request).toBe('3B0DAAAA01');
     expect(m.cells['0D']).toBe('AAAA01');
     expect(() => keepRest(d, c, ['3B0DAAFFFF'], null)).toThrow('не віддав');

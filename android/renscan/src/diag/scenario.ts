@@ -98,8 +98,22 @@ export interface ObdTest {
   /** The phase's text when the test is over. */
   done: string;
   conditions: { state: DataRef; want: string; text: string; also: DataRef | null }[];
-  /** The result's text -> what it means. */
-  messages: { value: string; text: string }[];
+  /** The result's text -> what it means; `id`: the base's number of that meaning. */
+  messages: { value: string; text: string; id: string }[];
+}
+
+/**
+ * The base's four meanings of a result: 23638 «not done», 23639 «in an intermediate state», 23640 «the part is good»,
+ * 23641 «the part is not good». Only the good one is green; what the base does not explain never is.
+ */
+const OBD_CLASS: Record<string, 'ok' | 'error'> = { '23640': 'ok', '23641': 'error' };
+
+/** What to say of the result the block gave (its state's text, '' not read), and how. */
+export function obdVerdict(t: Pick<ObdTest, 'messages'>, result: string): { cls: 'ok' | 'warn' | 'error'; text: string } {
+  if (!result) return { cls: 'warn', text: 'Тест закінчено, але результату блок не віддав.' };
+  const m = t.messages.find((x) => x.value === result);
+  if (!m?.text) return { cls: 'warn', text: `${result}. Що це означає, база не каже.` };
+  return { cls: OBD_CLASS[m.id] ?? 'warn', text: m.text };
 }
 
 /** null: this block lacks what the scenario names (10088: AC022, AC023). */
@@ -121,7 +135,7 @@ export function obdTest(def: EcuDef, s: Scenario, texts: Record<string, string>)
       const state = st(e.Index);
       return state ? [{ state, want: texts[e.RefOK] ?? '', text: texts[e.TexteSortie] ?? '', also: st(e.Donne1) }] : [];
     }),
-    messages: list('messages').map((m) => ({ value: texts[m.Valeur] ?? '', text: texts[m.Texte] ?? '' })),
+    messages: list('messages').map((m) => ({ value: texts[m.Valeur] ?? '', text: texts[m.Texte] ?? '', id: m.Texte ?? '' })),
   };
 }
 

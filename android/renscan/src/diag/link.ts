@@ -18,6 +18,10 @@ export interface IsoTarget {
   slowInit: string;
 }
 
+/** Services the board only lets through while writes are armed (its modify tier). */
+export const ARMED_SERVICES = ['14', '04', '2E', '3B', '30', '2F', '31', '32', '33', '27', '11', '08', '23'];
+export const needsArm = (req: string) => ARMED_SERVICES.includes(req.replace(/\s/g, '').slice(0, 2).toUpperCase());
+
 /** Requests that only read; safe to repeat and to cache. */
 export const READ_SERVICES = ['12', '17', '18', '19', '1A', '21', '22', '23'];
 
@@ -51,6 +55,38 @@ export function negativeText(rsp: string): string {
 export const isPositive = (req: string, rsp: string): boolean =>
   /^[0-9A-F]{2}/.test(rsp) && parseInt(rsp.slice(0, 2), 16) === parseInt(req.slice(0, 2), 16) + 0x40;
 
+/** What a write leaves behind to go back by: `keep` puts it on the disk, or throws; `none` says why there is nothing to keep. */
+export type Copy = { keep: () => void } | { none: string };
+
+/** The copy did not get to the disk: nothing was sent. */
+export class NotKept extends Error {}
+
+/** The one door by which a block is changed: the copy is on the disk first, then the requests go. A link holds one. */
+export class WriteGate {
+  private open = 0;
+
+  async run<T>(copy: Copy, fn: () => Promise<T>): Promise<T> {
+    if ('keep' in copy) {
+      try {
+        copy.keep();
+      } catch (e) {
+        throw new NotKept(`Запис не зроблено, у блок нічого не надіслано: ${e instanceof Error ? e.message : String(e)}.`);
+      }
+    }
+    this.open++;
+    try {
+      return await fn();
+    } finally {
+      this.open--;
+    }
+  }
+
+  /** A request that changes something, sent past the door, does not leave. */
+  check(req: string): void {
+    if (this.open === 0 && needsArm(req) && !READ_SERVICES.includes(req.slice(0, 2))) throw new NotKept(`Запис не зроблено: ${req} іде без копії старих значень.`);
+  }
+}
+
 /**
  * A link answers a request (compact hex) with the response payload as compact upper-case hex:
  * '' when the ECU did not answer, "7Fxxyy" for a negative response.
@@ -61,6 +97,8 @@ export interface DiagLink {
   clearCache(): void;
   /** (Re)open the diagnostic session; also remembered for keep-alive. */
   startSession(req: string): Promise<string>;
+  /** Send what changes the block: only inside `fn`, and only after `copy` is kept ([WriteGate]). */
+  modify<T>(copy: Copy, fn: () => Promise<T>): Promise<T>;
   /** Run with the longest adapter timeout: for commands whose answer may take a while. */
   slow<T>(fn: () => Promise<T>): Promise<T>;
 }
@@ -74,6 +112,7 @@ export class DemoLink implements DiagLink {
   private readonly dump: Map<string, string>;
   shape: (req: string) => { positive: string; bytes: number } | null = () => null;
   readonly sent: string[] = [];
+  private readonly gate = new WriteGate();
 
   constructor(dump: Record<string, string> = {}) {
     this.dump = new Map(Object.entries(dump).map(([k, v]) => [k.toUpperCase(), v.replace(/\s/g, '').toUpperCase()]));
@@ -87,6 +126,7 @@ export class DemoLink implements DiagLink {
 
   async request(req: string): Promise<string> {
     req = req.replace(/\s/g, '').toUpperCase();
+    this.gate.check(req);
     this.sent.push(req);
     const rec = this.dump.get(req);
     if (rec !== undefined) return rec;
@@ -96,6 +136,10 @@ export class DemoLink implements DiagLink {
     if (READ_SERVICES.includes(req.slice(0, 2))) return `7F${req.slice(0, 2)}12`;
     const sid = (parseInt(req.slice(0, 2), 16) + 0x40).toString(16).toUpperCase();
     return sid + req.slice(2);
+  }
+
+  modify<T>(copy: Copy, fn: () => Promise<T>): Promise<T> {
+    return this.gate.run(copy, fn);
   }
 
   slow<T>(fn: () => Promise<T>): Promise<T> {

@@ -138,9 +138,9 @@ describe('EcuSession', () => {
     const s = new EcuSession(def, new DemoLink({ '14FF00': '54FF00' }));
     const plan = await s.planCommand(def.commands[def.eraseCommand]);
     expect(plan).toMatchObject({ needsTyped: false, services: [{ id: '3', request: '14FF00', params: 0 }] });
-    expect(await s.execCommand(plan, '')).toEqual({ ok: true, running: false, steps: [{ request: '14FF00', response: '54FF00', status: '', ok: true }] });
+    expect(await s.execCommand(plan, '', { none: 'a test' })).toEqual({ ok: true, running: false, steps: [{ request: '14FF00', response: '54FF00', status: '', ok: true }] });
     const refused = new EcuSession(def, new DemoLink({ '14FF00': '7F1422' }));
-    expect((await refused.execCommand(await refused.planCommand(def.commands.R1), '')).ok).toBe(false);
+    expect((await refused.execCommand(await refused.planCommand(def.commands.R1), '', { none: 'a test' })).ok).toBe(false);
   });
 
   it('asks for a typed parameter and inserts it at the right position', async () => {
@@ -151,7 +151,7 @@ describe('EcuSession', () => {
     const param = encodeParam('300', 'DEC', plan.size);
     expect(param).toBe('012C');
     expect(s.preview(plan, param)).toEqual(['3B10012C']);
-    await s.execCommand(plan, param);
+    await s.execCommand(plan, param, { none: 'a test' });
     expect(link.sent).toContain('3B10012C');
   });
 
@@ -162,7 +162,7 @@ describe('EcuSession', () => {
     expect(plan).toMatchObject({ needsTyped: false, dataId: '0101', data: 'A0F0', mnemo: '_LOCK' });
     expect(s.inputParam(plan, '01')).toBe('A0F1');
     expect(packData(def, '_LOCK', '0101', 'A0FF', '00')).toBe('A0FE');
-    await s.execCommand(plan, s.inputParam(plan, '01'));
+    await s.execCommand(plan, s.inputParam(plan, '01'), { none: 'a test' });
     expect(link.sent).toContain('2E0101A0F1');
   });
 
@@ -171,7 +171,7 @@ describe('EcuSession', () => {
     const link = new DemoLink();
     link.request = async (r) => answers[r]?.shift() ?? '';
     const s = new EcuSession(def, link);
-    const res = await s.execCommand(await s.planCommand(def.commands.R4), '');
+    const res = await s.execCommand(await s.planCommand(def.commands.R4), '', { none: 'a test' });
     expect(res).toEqual({ ok: true, running: false, steps: [{ request: '3101', response: '710302', status: 'DONE', ok: true }] });
     expect(answers['3103']).toEqual([]);
   });
@@ -184,7 +184,7 @@ describe('EcuSession', () => {
       link.request = async (r) => answers[r]?.shift() ?? '';
       const s = new EcuSession(def, link);
       const seen: string[] = [];
-      const res = await s.execCommand(await s.planCommand(def.commands.R4), '', (q, r) => seen.push(`${q} ${r}`));
+      const res = await s.execCommand(await s.planCommand(def.commands.R4), '', { none: 'a test' }, (q, r) => seen.push(`${q} ${r}`));
       expect(seen).toEqual(['3101 710101', '3103 710301', `3103 ${last}`]);
       return res;
     };
@@ -200,13 +200,13 @@ describe('EcuSession', () => {
     let asked = 0;
     link.request = async (r) => (r === '3101' ? '710101' : (asked++, '710301'));
     const s = new EcuSession(def, link);
-    expect(await s.execCommand(await s.planCommand(def.commands.R4), '')).toMatchObject({ ok: false, running: true });
+    expect(await s.execCommand(await s.planCommand(def.commands.R4), '', { none: 'a test' })).toMatchObject({ ok: false, running: true });
     expect(asked).toBe(100);
   });
 
   it('refuses scenarios', async () => {
     const s = new EcuSession(def, new DemoLink());
-    await expect(s.execCommand(await s.planCommand(def.commands.R5), '')).rejects.toThrow(/сценарій/);
+    await expect(s.execCommand(await s.planCommand(def.commands.R5), '', { none: 'a test' })).rejects.toThrow(/сценарій/);
   });
 
   it('dumps read requests and replays them in demo mode', async () => {
@@ -292,6 +292,7 @@ describe('scanCar', () => {
       startSession(req) {
         return this.request(req);
       },
+      modify: (_copy, fn) => fn(),
       slow: (fn) => fn(),
       async initCan() {},
       async openCan(t) {
