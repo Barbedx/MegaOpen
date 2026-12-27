@@ -45,6 +45,9 @@ class CarJournal(
     /** A new pending entry was found: the service shows the alert window. */
     var onFound: (Entry) -> Unit = {}
 
+    /** The entry whose card «Журнал авто» brings into view (its window was tapped). */
+    val focus = MutableStateFlow<String?>(null)
+
     fun start() {
         scope.launch {
             while (true) {

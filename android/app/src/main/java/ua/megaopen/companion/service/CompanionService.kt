@@ -24,16 +24,21 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import ua.megaopen.companion.car.CarHistory
 import ua.megaopen.companion.App
 import ua.megaopen.companion.R
 import ua.megaopen.companion.alerts.Alert
 import ua.megaopen.companion.alerts.Phrases
+import ua.megaopen.companion.alerts.TyreAlerts
+import ua.megaopen.companion.car.CarHistory
 import ua.megaopen.companion.itpms.ItpmsMonitor
 import ua.megaopen.companion.itpms.ItpmsStore
-import ua.megaopen.companion.alerts.TyreAlerts
-import ua.megaopen.companion.ui.stateText
+import ua.megaopen.companion.journal.Entry
+import ua.megaopen.companion.journal.Kind
 import ua.megaopen.companion.ui.MainActivity
+import ua.megaopen.companion.ui.service.pages.kindName
+import ua.megaopen.companion.ui.shell.Dest
+import ua.megaopen.companion.ui.shell.ServicePage
+import ua.megaopen.companion.ui.stateText
 
 /**
  * The app at work while no screen is open: the connection to the board and
@@ -97,7 +102,7 @@ class CompanionService : LifecycleService() {
             this@CompanionService.itpms = itpms
             graph.tyres.value = itpms.view()
             var last = System.nanoTime()
-            graph.journal.onFound = { e -> window.show(getString(R.string.journal_found_window, getString(ua.megaopen.companion.ui.service.pages.kindName(e.kind)))) }
+            graph.journal.onFound = ::found
             graph.car.frames.filterNotNull().collect { f ->
                 graph.journal.onFrame(f)
                 // the tyre check on the real data only (the board's wheels), never the demo;
@@ -155,8 +160,22 @@ class CompanionService : LifecycleService() {
         speak(text)
         reminders?.onAlert(a, text)
     }
+
+    /** An entry the journal found: a refuel in its own window, a tap opens its card; the rest as an alert. Main thread. */
+    private fun found(e: Entry) {
+        val text = getString(R.string.journal_found_window, getString(kindName(e.kind)))
+        if (e.kind != Kind.Refuel) { window.show(text); return }
+        val up = refuel.show(text) {
+            graph.boardLog.say("journal: ${e.id} window tapped")
+            graph.journal.focus.value = e.id
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(Dest.EXTRA, Dest.Service(ServicePage.Journal).path))
+        }
+        graph.boardLog.say("journal: ${e.id} window " + if (up) "shown" else "not shown")
+    }
     private var doorWhy: String? = "start"
     private val window by lazy { AlertWindow(this) }
+    private val refuel by lazy { AlertWindow.refuel(this) }
     private val doors by lazy { DoorWindow(this) { graph.settings.values.value.car } }
 
     // Said only with the voice on; the notification goes either way.
@@ -183,6 +202,7 @@ class CompanionService : LifecycleService() {
     override fun onDestroy() {
         reminders?.stop()
         window.remove()
+        refuel.remove()
         doors.remove()
         graph.mediaSender.stop()
         graph.beatSender.stop()

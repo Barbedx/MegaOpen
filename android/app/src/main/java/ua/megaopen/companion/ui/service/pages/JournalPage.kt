@@ -1,6 +1,7 @@
 package ua.megaopen.companion.ui.service.pages
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilledTonalButton
@@ -15,11 +18,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -50,6 +56,7 @@ import java.util.Locale
 fun JournalPage(graph: AppGraph) {
     val list by graph.journal.entries.collectAsStateWithLifecycle()
     val frame by graph.car.frames.collectAsStateWithLifecycle()
+    val focus by graph.journal.focus.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val pending = list.filter { it.status == Status.Pending }
@@ -63,7 +70,7 @@ fun JournalPage(graph: AppGraph) {
             Line(queue ?: stringResource(R.string.journal_cloud_ok), main = queue != null)
         }
         if (pending.isNotEmpty()) Group(stringResource(R.string.journal_confirm)) {
-            for (e in pending) Card {
+            for (e in pending) key(e.id) { Card(focused = e.id == focus) {
                 Line("${kindTitle(e.kind)} · ${when_(e.atMs)}", main = true)
                 for (l in facts(e)) Line(l)
                 if (e.noise) Line(stringResource(R.string.journal_noise), color = Palette.Warn)
@@ -73,7 +80,7 @@ fun JournalPage(graph: AppGraph) {
                     cancel = stringResource(if (e.noise) R.string.journal_accept else R.string.journal_not),
                     onSave = { x -> graph.journal.save(e.id) { x } },
                     onCancel = { graph.journal.drop(e.id) })
-            }
+            } }
         }
         Group(stringResource(R.string.journal_add)) {
             val a = adding?.let { Kind.of(it) }
@@ -109,11 +116,19 @@ fun JournalPage(graph: AppGraph) {
     }
 }
 
-/** A card: a thin frame around a found entry or the form. */
+/** A card: a thin frame around a found entry or the form; a [focused] one is framed brighter and scrolled into view. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Card(content: @Composable () -> Unit) {
+private fun Card(focused: Boolean = false, content: @Composable () -> Unit) {
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(focused) {
+        if (!focused) return@LaunchedEffect
+        withFrameNanos { }   // laid out first
+        view.bringIntoView()
+    }
     Column(
-        Modifier.fillMaxWidth().border(1.dp, Palette.Muted, RoundedCornerShape(12.dp)).padding(Dimens.Gap * 1.5f),
+        Modifier.fillMaxWidth().bringIntoViewRequester(view)
+            .border(if (focused) 2.dp else 1.dp, if (focused) Palette.Ink else Palette.Muted, RoundedCornerShape(12.dp)).padding(Dimens.Gap * 1.5f),
         verticalArrangement = Arrangement.spacedBy(Dimens.Gap / 2),
     ) { content() }
 }

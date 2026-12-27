@@ -53,7 +53,8 @@ where.
   `openjdk/jdk-21.0.8`, which this PC no longer has. `--apk` works.
 - **2026-12-25 — Compare view: tile B follows tile A's skyline** (`background.skyline`): the drawn city is one
   entity for both tiles, so «Нічний дощ» in B shows A's while driving.
-- **2026-12-24 — A found refuel is easy to miss on the screen.** The window over
+- **2026-12-24 — FIXED (2026-12-27, form #627: the refuel's own window, 15 s, a tap opens its card; its line in
+  the log; not seen on a screen yet): a found refuel is easy to miss on the screen.** The window over
   the other apps («Заправка? Підтвердіть у журналі») is there for 2.5 s and takes
   no touch; after it only the overview's action line says so, and a fault there
   now goes before it. The log has the `journal: found` line but none that the

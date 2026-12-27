@@ -15,24 +15,32 @@ import android.widget.TextView
 
 /**
  * An alert as a window over whatever is on the screen (the map, the player):
- * the board's text, large, gone by itself after [SHOWN_MS]. A newer alert
- * takes the window over. It takes no touches and no focus.
+ * the board's text, large, gone by itself after [shownMs]. A newer alert
+ * takes the window over. It takes no focus, and no touches but for a [tappable] one: a tap on it
+ * closes it and runs what [show] was given; a touch beside it goes to the app under it.
+ *
+ * A found refuel has a window of its own ([refuel]), under the alerts' place, so an alert or a door
+ * in its [REFUEL_MS] neither replaces it nor is covered by it.
  *
  * Needs "display over other apps" (Settings › Permissions)
  * and Android 8; without either nothing is shown. Main thread only.
  */
-class AlertWindow(private val ctx: Context) {
+class AlertWindow(private val ctx: Context, private val shownMs: Long = SHOWN_MS, private val topDp: Float = TOP_DP,
+                  private val tappable: Boolean = false) {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
     private var view: TextView? = null
     private val hide = Runnable { remove() }
 
-    fun show(text: String) {
-        if (!allowed(ctx)) return
+    /** Whether it is on the screen now (no without the permission). */
+    fun show(text: String, onTap: () -> Unit = {}): Boolean {
+        if (!allowed(ctx)) return false
         main.removeCallbacks(hide)
-        val v = view ?: make()?.also { view = it } ?: return
+        val v = view ?: make()?.also { view = it } ?: return false
         v.text = text
-        main.postDelayed(hide, SHOWN_MS)
+        if (tappable) v.setOnClickListener { remove(); onTap() }
+        main.postDelayed(hide, shownMs)
+        return true
     }
 
     fun remove() {
@@ -59,13 +67,11 @@ class AlertWindow(private val ctx: Context) {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            flags(tappable),
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(48f)
+            y = dp(topDp)
         }
         return try {
             wm.addView(v, lp)
@@ -80,6 +86,19 @@ class AlertWindow(private val ctx: Context) {
 
     companion object {
         const val SHOWN_MS = 2_500L
+        const val TOP_DP = 48f
+        /** A found refuel is there this long (owner, form #627). */
+        const val REFUEL_MS = 15_000L
+        /** Under a one-line alert: [TOP_DP], the line and its padding, a gap. */
+        const val REFUEL_TOP_DP = 152f
+
+        /** The window of a found refuel: a tap opens its card. */
+        fun refuel(ctx: Context) = AlertWindow(ctx, REFUEL_MS, REFUEL_TOP_DP, tappable = true)
+
+        /** No focus (so a touch beside the window goes to the app under it), and no touches at all unless [tappable]. */
+        fun flags(tappable: Boolean) = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            (if (tappable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
 
         /** The window can be shown: Android 8+ and "display over other apps" granted. */
         fun allowed(ctx: Context) = Build.VERSION.SDK_INT >= 26 && Settings.canDrawOverlays(ctx)
