@@ -1,7 +1,8 @@
 # The two front-panel knobs and their backlight
 
 Reference for `src/knobs/*`, `src/input/QuadDecoder.*`, `src/input/PotStepper.*`
-and the knobs on the Кнопки screen (`#keys`, `/api/knobs`). Build flag: `FEATURE_KNOBS` — on in `t2can`, off
+and the knobs. Since 2.0 there is no knob page or knob route on the board: `/api/health` (`knobs`, `lights`) says
+what they do, the log has a `[knobs]` line, and `/api/settings` (Companion, Settings › Board) keeps the keys and the lights. Build flag: `FEATURE_KNOBS` — on in `t2can`, off
 in `direct`.
 
 The decoding, the button, the pot and the light logic are host-tested
@@ -84,8 +85,9 @@ with its GND common with the board's. DIN over more than 30–50 cm wants a
 
 ## 3. Commissioning order
 
-The live readings (`/api/knobs/live`) work **before** that section is
-enabled, so wiring can be proven with nothing bound to anything.
+`/api/health` `knobs` (`right`, `left`, `clicks`, `lineErrors`, `i2cErrors`) counts with nothing
+bound to anything, so wiring can be proven first. Nothing shows the pot's ADC number or the LED current now
+(neither board has a pot pin).
 
 1. **Pot.** Watch the ADC number while turning. It should move smoothly end to
    end. Stuck at 4095 over the top quarter of the travel → the ADC only reads to
@@ -137,8 +139,7 @@ enabled, so wiring can be proven with nothing bound to anything.
   the frame draws by the WS2812B's own arithmetic (20 mA per channel at full duty,
   1 mA per LED even when black) and, over `maxMilliamps`, scales every byte by one
   factor — dimmer, no hue shift. It covers the knob rings too: one budget for one
-  supply. `/api/knobs/live` reports `mA` and `mAWanted`; the second above the
-  first means it is dimming the chain right now.
+  supply. No route reports the current.
   **The default is 400 mA — what a USB port gives.** Raise the cap only once the
   strip has a supply of its own.
 * **`show()` does not wait.** A 160-LED frame is 4.8 ms on the wire and the caller
@@ -149,7 +150,7 @@ enabled, so wiring can be proven with nothing bound to anything.
 * **Threads.** Pins, decoding, lights and the strip live on the 1 kHz `knobs`
   task; each key event is posted straight onto the KeyBus (a click as one item
   on the Tap lane, press and release together) and the `keys` task drains it
-  and dispatches. `dropped` on `/api/knobs/live` counts posts the KeyBus
+  and dispatches. `lost` in the `[knobs]` line counts posts the KeyBus
   refused — a full lane, so look at the keys task, not the panel task. The web
   task only swaps the config under a mutex; the knob task only try-takes it and
   keeps its last config while httpd holds it.
@@ -168,15 +169,7 @@ enabled, so wiring can be proven with nothing bound to anything.
   driver inside every `show()`. A frame short enough to fit in RMT memory is sent
   with no interrupt involved at all.
 
-## 5. API
-
-| | |
-| --- | --- |
-| `GET /api/knobs` | the whole configuration, the pins, the action vocabulary; `enc` is the right knob, `enc2` the left (`fitted: false` on a board with no pins for it) |
-| `POST /api/knobs` | any subset of it; `"save": false` applies without writing NVS |
-| `GET /api/knobs/live` | detents, errors, button, pot raw/level/zone, LED frames, dropped events |
-
-## 6. Not done
+## 5. Not done
 
 * SK6812 **RGBW**: Кнопки › Підсвітка › Тонко › Порядок кольорів = «RGBW (SK6812)».
   Four bytes a pixel, G R B W; the white LED carries min(r, g, b), taken off the

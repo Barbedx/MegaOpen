@@ -24,6 +24,12 @@ where.
   are the only writers of keys Config reads (removing them needs a migration step). (3) Called by tests only: `cfg/CarFile` get/put/upgrade, `diag/DdtWatch` `Watch`,
   `Migrations::Carry`, `CapFormat` v1 encode/decode, `Vehicle::setDdtSignal/setDiagPeriodMs`, `ResistiveMap::autoAssign`, `Rav4Emitter` setters.
   (4) Protocol constants with no use: `Mo.kt` (`OTA_IMAGE`, `NO_SLOT`, `DIAG_BAD`, `OBD_PARAM`, ...), kept as the protocol's table.
+- **2026-12-27 (#555): code that reads an older format, left in on purpose.** Each moves stored data once; none is a shim for an older board or app.
+  - `PollConfig.kt` `oldFormat` / `moveOn`: the head unit's `poll.json` of before (seconds under `interval`; the switches in the file). Without them an update puts the owner's intervals and switches back to the defaults.
+  - `ItpmsConfig.kt` `OLD_DEFAULT_LEARN_KM` (`Settings.kt` `itpmsMigration`, `SettingsFile.kt`): a stored or filed 10 km was the old default, goes to 5 once (mark `itpmsCfgV`). Without it an old install stays at 10.
+  - `CarLook.kt` `migration` / `fromOld`: the car's look from SharedPreferences `car_view` (before 2026-12-11) into the DataStore. Without it an update from such an install loses the colour, the body and the plate.
+  - `Rav4Emitter.cpp` `DOORS_MIGRATED` and the 32-byte blob (v1) in `Tuning::fromBlob`: a board's stored head-unit tuning (NVS). Without them a board with an old blob gets the bonnet shown open (doors length 1) or loses its tuning. Stays: board 2.0.15 reads the same blob.
+- **2026-12-27 (#555): knob readings nobody shows**: `Knobs::Service::Live` `potRaw/potLevel/potZone/potSteps`, `mA/mAWanted`, `busy` lost their reader with `/api/knobs/live`; `docs/knobs.md` §3-4 still names buttons of the old Кнопки page.
 - **2026-12-27 (#555): `AGENTS.md` is an old copy of CLAUDE.md** (the log level, `/api/knobs`, the poll rules of 2026-12-22 missing).
 - **2026-12-27 (#555): `tools/benchsim.py test` waits 60 s for the board to poll an ECU itself** (`the DUT reads an ECU`); since F4 the app does, so it fails on a board alone.
 - **2026-12-25 — The 3D town, known gaps** (`CityWorld.kt`): bridges and flyovers lie flat on the ground; the
