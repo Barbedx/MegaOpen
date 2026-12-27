@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BOARD_REFUSALS, BoardLink, BoardRefused, needsArm, type BoardPort, type BoardStatus, type Outcome } from '../src/diag/boardLink';
 import { BRIDGE_VERSION, companionPort, type MODiag } from '../src/transport/companionBridge';
+import { release } from '../src/diag/release';
+
+release.writes = true; // the code that waits, off in this release (tests/release.test.ts)
 
 type Answer = Outcome | { refuse: string } | null;
 

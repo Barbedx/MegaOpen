@@ -7,6 +7,7 @@ import { evalFormula, mnemonicHex, type ValueSource } from '../db/values.ts';
 import { BoardRefused } from './boardLink.ts';
 import { FLAGS_OF, UNIQUE } from './flags.ts';
 import { isPositive, negativeText, NotKept, Stopped, type Copy, type DiagLink, type WriteLink } from './link.ts';
+import { commandAllowed, WRITES_OFF } from './release.ts';
 import { dtcRequest, faultRecords, type FaultRecord } from './scan.ts';
 
 export interface FaultHit {
@@ -633,6 +634,7 @@ export class EcuSession {
    * them (keepRest). A write not taken ends the command; what was done is always told, whatever broke it off.
    */
   async execCommand(plan: CommandPlan, param: string, copy: Copy, onReply?: (req: string, rsp: string, status: string) => void, reqs = this.preview(plan, param)): Promise<CommandResult> {
+    if (!commandAllowed(this.def, plan.command.name)) throw new NotKept(WRITES_OFF);
     if (plan.scenario) throw new Error('це сценарій, він ще не підтримується');
     if (plan.services.length === 0) throw new Error('у команди немає запитів');
     if (plan.services.some((s) => s.params > 1)) throw new Error('команда з кількома параметрами в одному запиті не підтримується: нічого не надіслано');

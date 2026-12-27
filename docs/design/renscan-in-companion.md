@@ -67,9 +67,9 @@ differ:**
    pyren's `AC` commands that drive an output or a
    routine; armed and standing), **the engine's resets since rc4** (`RZ` of the
    block at 7E0: the fault memory `14 FF 00`, what it learned `11 FF`). The owner
-   wants all of pyren there (#661): **every command since then**
-   (`RenScanHost.COMMANDS` on), with warnings, the values kept before a write
-   and read back after it: [`pyren-parity.md`](pyren-parity.md). What follows is
+   wanted all of pyren there (#661), then **the safe only** (2026-12-27): those
+   two and the clearing of faults. The writes are in the code but off, on the
+   page and in the app: [`pyren-parity.md`](pyren-parity.md). What follows is
    the history of 2.0.2.
    **For 2.0.2 the tab reads, and clears faults; nothing else** (the owner,
    2026-12-15 late). Commands (actuator tests, resets of adaptations,

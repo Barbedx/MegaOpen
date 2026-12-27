@@ -9,6 +9,9 @@ import { outOfReach } from '../src/diag/reach';
 import { RISK_TEXT, risksOf } from '../src/diag/risk';
 import { encodeParam, EcuSession, requestWith } from '../src/diag/session';
 import { fileSource, nodeXml } from '../tools/node-io';
+import { release } from '../src/diag/release';
+
+release.writes = true; // the code that waits, off in this release (tests/release.test.ts)
 
 let pack: Pack;
 let index: DbIndex;

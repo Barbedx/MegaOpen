@@ -2,8 +2,26 @@
 
 Compared 2026-12-27 with pyren3 (petrikvs/pyren `ce8f9f4`) and the base in the
 APK (Mégane II, X84). Counts are commands summed over every variant of a block in
-the base, not over one car. Blocks known to be in the owner's car: the engine
-10088 (S3000), the UCH 10019, the roof 10037; its other blocks are not in the logs.
+the base, not over one car. The owner's car, by the tab's scans in the logs (2026-12-16, 2026-12-22): the engine
+10088 (S3000), the UCH 10058 (`S_0450_4C`; its DDT file is `UCH_84_J84_05_00`), the UPC 10014, the ABS 10073, the
+airbag 10032. The roof answers at 0x74B (10037 is the base's only one).
+
+## What the release changes in a block
+
+**The safe only (the owner, 2026-12-27):** faults cleared (`14`), the engine's learned values reset (`11 FF`), the
+actuators' tests (`AC`; the airbag has none). Reading is whole. Everything else that changes a block is written but
+**off**: configuration, the VIN, the injectors' codes, cards, scenarios, DDT's writes, resets and outputs. Below,
+«open» about a write or a scenario means that its code is there. Four doors, each by itself:
+
+1. the page does not list the command; a DDT button is greyed with the reason;
+2. `EcuSession.execCommand` and the DDT `send` refuse it;
+3. the link refuses by the bytes (`src/diag/release.ts`);
+4. the app refuses by the bytes, whatever the page asks (`RenScanHost.changeAllowed`, code `write_off`).
+
+A test's request goes only byte for byte as the base has it (`tests.ts`, `RenScanTests.kt`, written by
+`npm run tests:list`): by `30`, `31` and `32` blocks are configured too (the cluster's language, the steering's
+angle, the engine's memory). `tests/release.test.ts` walks five blocks and presses every button. What turning
+the writes on takes: `docs/BACKLOG.md`, «The writes of «Діагностика»».
 
 **Open** = in the tab. **Missing** = not written.
 

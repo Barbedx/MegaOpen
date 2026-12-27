@@ -11,6 +11,7 @@ import type { EcuCtx } from '../src/app/ecuViews';
 import type { CarEcu } from '../src/diag/scan';
 import { BoardLink } from '../src/diag/boardLink';
 import { closed, replaces, touched } from '../src/diag/before';
+import { release } from '../src/diag/release';
 import { identOf, injectorCodes, parseScenario, scenarioFile, scenarioKind } from '../src/diag/scenario';
 import { DemoLink, needsArm } from '../src/diag/link';
 import { nodeXml } from '../tools/node-io';
@@ -53,6 +54,7 @@ let ecuViews: Ecu;
 let ddtViews: Ddt;
 
 beforeAll(async () => {
+  release.writes = true; // the code that waits, off in this release (tests/release.test.ts)
   document.body.innerHTML = '<button id="back"></button><h1 id="title"></h1><main id="page"></main>';
   (globalThis as { DOMParser: unknown }).DOMParser = XmlDom; // the base's XML: its tags keep their case
   globalThis.fetch = (async (path: string) => {

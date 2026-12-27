@@ -88,7 +88,25 @@ class RenScanHostTest {
         same("""{"st":"refused","code":"obd_moving"}""", h.arm())
     }
 
-    /** All of pyren's commands are in the tab (the owner, 2026-12-27); what the page does with it: tests/offer.test.ts. */
+    /** The app's own door: a write, a reset or an unlock does not reach the board, whatever the page asks. */
+    @Test fun aChangeThisVersionDoesNotMakeIsRefusedHere() = runBlocking {
+        val h = host()
+        for (r in listOf(
+            "7E0 3B8156", "745 3BA014FF", "74B 3B0D000000", "7E0 3B92", "752 3B10FF", "7E0 2EF19056", "7E0 2701", "7E0 1101", "7E0 1181", "7E0 11FA",
+            "7E0 11", "7E0 11FF00", "745 11FF", "74B 11FF", "752 11FF", "752 30010003", "752 2F0101", "752 310100", "752 320100", "745 04", "745 080000",
+            "7E0 310100", "7E0 320100", "7E0 317F00", "743 310201", "742 310100", "74B 300320", "74B 300311", "7E0 3025", "7E0 3025000500", "745 30250005",
+            "745 2801", "745 2901", "745 340000", "745 36", "745 37", "745 8501", "745 3D00", "745 2C01",
+        )) {
+            val (tx, hex) = r.split(" ")
+            same("""{"st":"refused","code":"write_off"}""", h.request(tx, hex, 1000))
+        }
+        assertTrue(sent.isEmpty())
+        val go = listOf("745 14FF00", "752 14FF00", "7E0 11FF", "7E0 30250005", "74B 30042001", "745 3017000F", "7E0 310700", "745 2180", "7E0 10C0", "7E0 17FF00", "7E0 3E01", "743 22F190")
+        for (r in go) h.request(r.substringBefore(' '), r.substringAfter(' '), 1000)
+        assertEquals(go, sent.map { it.toString() })
+    }
+
+    /** The commands are in the tab (the owner, 2026-12-27); which of them: tests/release.test.ts. */
     @Test fun theCommandsAreOfferedInTheTab() = assertTrue(RenScanHost.COMMANDS)
 
     /** The page in the APK is one that asks the app (an older bundle would offer commands unasked). */

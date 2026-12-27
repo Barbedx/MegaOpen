@@ -4,6 +4,7 @@ import { BoardRefused, needsArm } from '../diag/boardLink';
 import { blindWrite, ddtRisks, fillWrite, identOf2180, identOf22, isLive, isRead, isWrite, listOf, packRequest, pickDdt, rawFrom, rawOf, readerOf, recordOf, requestScreen, textOf, valueNow, wanted, whyNot, writeBack, type DdtFile, type DdtHead, type DdtIdent, type DdtScreen, type FilledWrite, type Now } from '../diag/ddt';
 import { isPositive, negativeText, NotKept, Stopped, type Copy } from '../diag/link';
 import { keepFirst, loadKept, storeOf, UNNAMED, type First } from '../diag/kept';
+import { release, WRITES_OFF } from '../diag/release';
 import { NO_COPY, RESET_TEXT, RISK_TEXT } from '../diag/risk';
 import { endOf, endOfError, endsTest, type Step } from '../diag/session';
 import { act, armRow, boardArmFor, dialog, h, hold, log, message, push, refresh, sleep, toast, type View } from './core';
@@ -207,6 +208,7 @@ function screenView(d: Ddt, s: DdtScreen): View {
           const why = list.map((x) => whyNot(d.head.tx, { ...file.req[x.name], b: x.hex })).find((x) => x);
           if (why) throw new Error(why);
           const changes = list.filter((x) => needsArm(x.hex));
+          if (changes.length && !release.writes) throw new Error(WRITES_OFF);
           const writes = list.flatMap((x) => (x.fill ? [{ ...x, fill: x.fill }] : []));
           if (writes.length && !ctx.block) throw new Error(UNNAMED);
           if (changes.length) {
@@ -323,7 +325,7 @@ function screenView(d: Ddt, s: DdtScreen): View {
       });
 
       const showKept = () => {
-        const all = loadKept<KeptWrite>(store, keptKey).filter((w) => file.req[w.name]);
+        const all = release.writes ? loadKept<KeptWrite>(store, keptKey).filter((w) => file.req[w.name]) : [];
         const back = all.filter((w) => w.undo !== null);
         kept.replaceChildren(...(all.length ? [
           h('h3', {}, 'Було до першого запису з цього екрана'),
@@ -387,7 +389,7 @@ function screenView(d: Ddt, s: DdtScreen): View {
             said.textContent = names;
             await send(name, sends.map(([n, delay]) => toSend(n, delay)), msg);
           }, result) }, name);
-          const why = sends.map(([n]) => whyNot(d.head.tx, file.req[n]) || blindWrite(file, file.req[n])).find((x) => x) ?? '';
+          const why = change && !release.writes ? WRITES_OFF : sends.map(([n]) => whyNot(d.head.tx, file.req[n]) || blindWrite(file, file.req[n])).find((x) => x) ?? '';
           said.textContent = why || names;
           if (why) btn.disabled = true;
           else if (change) guarded.push({ el: btn });

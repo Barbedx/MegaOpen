@@ -5,6 +5,7 @@ import { graft } from '../db/graft';
 import { functionOffered, hasNoStop, isActuatorTest, offerOf, offeredRefs, screenOffered } from '../diag/offer';
 import { closed, currentInput, keepRest, readBefore, replaces, restore, touched, typedSize, unread, verify, writeId, type Before, type Touched, type Verdict } from '../diag/before';
 import { blockKey, keepFirst, loadKept, saidBy, storeOf, UNNAMED, type First } from '../diag/kept';
+import { commandAllowed, RESET } from '../diag/release';
 import { RISK_TEXT, risksOf } from '../diag/risk';
 import { boardNever } from '../diag/boardLink';
 import { browserXml } from '../db/xml';
@@ -42,8 +43,8 @@ const SCREEN_NAMES: Record<string, string> = {
   EZ: 'EZSTEP',
 };
 
-/** Which commands of this ECU are on the screens (diag/offer.ts): those the host asks for. */
-const offer = (ctx: EcuCtx) => offerOf(host.commands());
+/** Which commands of this ECU are on the screens: those of this release (diag/release.ts), if the host asks for any. */
+const offer = (ctx: EcuCtx) => (host.commands() ? (c: string) => commandAllowed(ctx.def, c) : offerOf(false));
 
 /** The values the host reads constantly now (`MODiag.watched()`). */
 interface Watched {
@@ -436,10 +437,13 @@ function faultsView(ctx: EcuCtx): View {
       saveCar(ctx.car);
       const erase = def.commands[def.eraseCommand];
       const clear = h('button', { class: 'danger', disabled: !erase, onclick: act(async () => {
-            if (!(await confirm('Стерти несправності?', 'Блок забуде всі запам\'ятовані несправності, копії не буде: назад їх не повернути. Присутні з\'являться знову.', 'Стерти', true))) return;
-            const plan = await session.planCommand(erase);
-            if (!(await boardArmFor(session.preview(plan, '')))) return;
-            const res = await hold(() => session.execCommand(plan, '', { none: 'стирання несправностей' }));
+            const res = await hold(async () => {
+              if (!(await confirm('Стерти несправності?', 'Блок забуде всі запам\'ятовані несправності, копії не буде: назад їх не повернути. Присутні з\'являться знову.', 'Стерти', true))) return null;
+              const plan = await session.planCommand(erase);
+              if (!(await boardArmFor(session.preview(plan, '')))) return null;
+              return session.execCommand(plan, '', { none: 'стирання несправностей' });
+            });
+            if (!res) return;
             inLogSteps('стирання: ', res);
             const bad = res.steps.find((s) => !s.ok);
             toast(res.ok ? 'несправності стерто' : bad ? stepText(bad) : 'зупинено', !res.ok);
@@ -820,8 +824,12 @@ function commandView(ctx: EcuCtx, command: Command): View {
   const test = isActuatorTest(ctx.def, command.name);
   const isReset = command.serviceIds.some((id) => /^11/.test(ctx.def.services[id]?.startReq ?? ''));
   const writes = command.serviceIds.some((id) => writeId(ctx.def.services[id]?.startReq ?? '') !== '');
+  const reqs = command.serviceIds.map((id) => ctx.def.services[id]?.startReq.toUpperCase() ?? '');
   const conditions = () => [
     ...risks(ctx, command),
+    reqs.includes(RESET) ? h('div', { class: 'error' }, 'Це стирає ВСЕ навчене блоком мотора разом, а не лише заслінку: її упори, відпущену педаль, холостий хід, суміш, маховик. Назад цього не повернути: блок навчається наново.') : null,
+    reqs.some((r) => r.startsWith('14')) ? h('div', { class: 'warn' }, 'Блок забуде всі запам\'ятовані несправності, копії не буде: назад їх не повернути.') : null,
+    ctx.ecu.tx.toUpperCase() === '74B' && reqs.some((r) => /^3004200[12]$/.test(r)) ? h('div', { class: 'error' }, 'Вікна поїдуть самі, без кнопки. Приберіть з отворів руки, дітей і речі. Зупинити їх звідси не можна: pyren команди зупинки не має.') : null,
     command.prerequisite
       ? h('div', { class: 'warn' }, command.prerequisite)
       : test ? h('div', { class: 'warn' }, 'Запалювання ввімкнено, двигун заглушено, авто стоїть.') : null,
@@ -900,7 +908,7 @@ function commandView(ctx: EcuCtx, command: Command): View {
             const unread = own.filter((r) => !r.text).length;
             const more = before ? before.rows.length - before.own : 0;
             return [h('p', {}, command.label), ...conditions().slice(risks(ctx, command).length),
-            isReset ? h('div', { class: 'warn' }, 'Скинуті навчені значення назад не записати: блок навчається наново. Теперішні збережуться на цьому екрані для порівняння.') : null,
+            isReset ? h('p', { class: 'muted small' }, 'Теперішні значення збережуться на цьому екрані лише для порівняння.') : null,
             own.length ? h('div', { class: 'list' }, ...own.map((r) => h('div', { class: 'item' }, h('span', { class: 'grow small' }, r.label), h('span', { class: 'value' }, r.text || 'не прочитано')))) : null,
             unread ? h('div', { class: 'warn' }, `Не прочитано значень: ${unread}. Їх не буде з чим порівняти.`) : null,
             more ? h('p', { class: 'muted small' }, `Перед записом збережеться ще ${more} значень цих самих даних блока.`) : null,

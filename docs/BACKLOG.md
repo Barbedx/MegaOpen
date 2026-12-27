@@ -17,6 +17,13 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-27 (#661): this car's UCH is 10058, not 10019.** The tab's scan on the head unit says `10058 UCH_BC84_S_0450_4C_A`
+  (`hu-851907/2026-12-22/`, 21:05:08); supplier 001, soft 0322, version 0450, diag 76 is an exact match of DDT's `UCH_84_J84_05_00`.
+  The entries below that say 10019 took a neighbour of it. Its other blocks there: 10088, 10014, 10073, 10032.
+- **2026-12-27 (#661): the windows after a door, in the base.** No setting by that name (glass down on opening, up on closing) in this
+  UCH (10058, `UCH_84_J84_05_00`), in the phase 2 UCH files (`UCH_84P2_85_V2`..`V9_3`) or in the roof's `UCT_E84_SERIE_3`. Phase 2 has two window
+  bits phase 1 has not: «Avec relevage auto vitres» (`3B A0 41`), «Avec liaison multifonction» (`3B A0 3E`). The roof's «Window Mode»
+  (`21 0D` byte 5: 170 «after 1s», 255 «after second push») is about its button. This car's `21 0D` was never read: not in the logs.
 - **2026-12-27 (#555, #468): before the next board firmware is released, check on a board** updated from 2.0.15: the owner's own
   signals and the rows of the «Car» screen are still there (`SIG_USER_0` moved down by 6 when `SIG_DDT_0..5` went; the rows are stored
   by name, `carSigN0..2`, so they should be), and the «Firmware» row in the panel menu's Service shows on the real display. Neither seen on hardware yet.
@@ -3607,6 +3614,28 @@ where.
   are the same helper twice.
 
 ## Open
+
+### The writes of «Діагностика» (#661): off in the release, conditions to turn them on
+
+The owner, 2026-12-27: only the safe goes out (faults, the engine's `11 FF`, tests). The rest is written and tested, `release.writes`
+(`android/renscan/src/diag/release.ts`) and `RenScanHost.changeAllowed` keep it off. Before it is turned on, by the review of `cf15af26`:
+
+- **The way back takes foreign bits from the block's present record, not from the copy** (blocker Н1, `ecuViews.ts` `wayBack` / `restore`,
+  `keepRest`): only the command's own bits come from the copy. A copy left by a write the block refused must not stay the first one.
+- **«Back» during the VIN and the injectors' codes** (Н2): the screen is held from the press, the plan is made before anything is sent.
+- **Commands closed for a wrong reason** (Н3): the UCH's `VP003`, `VP010` and the airbag's `VP006` / `VP007` can be read under other numbers
+  (`21 61` / `21 6F`, `21 6B`, `21 02` ET073); `CF002`, `CF003`, `CF005`-`CF007`, `VP006` of the UCH are steps of a procedure. `readersOf` / `blind`
+  give the wrong reason for them. DDT's coding of the wheels (`3B 62`, `3B 63`) with them.
+- **Tests for two changes nothing catches**: `keepRest(..., null)` (N6), DDT's way back without `exact` (N8).
+- **Small**: the same number of `21` and `3B` is not always the same data (USM `3B 02`); the time limit of `slow()` runs outside the queue.
+- **Stays closed whatever else is opened** (the owner, form #648): DDT «RAZ EEPROM» (`3B 92`); «Code APV»; requests for a key.
+
+Could be added, the owner decides:
+
+- **The roof by DDT**: «Roof» `30 03 20`, «Trunklid» `30 02 20`, stop `30 03 11` (`UCT_E84_SERIE_3`, «Manual Control»). pyren has no such
+  command. The request has no direction, the file gives no conditions and does not say whether the block checks its own (speed under 3 km/h, the boot
+  closed, the blind closed, the roll bar down) under it.
+- **Stop for the windows' test**: DDT has `30 04 11 00` (Wind Stop); pyren's `AC004` / `AC005` start the windows and have none.
 
 ### Architecture (accepted 2026-11-04, fixed in this order)
 

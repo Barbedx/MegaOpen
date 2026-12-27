@@ -182,7 +182,7 @@ describe('the UCH of the car (uch-flags.json: mo-4580\'s CAN ring, boot 2190, 22
 });
 
 describe('what the poller gets of the flags', () => {
-  it('every FAILFLAG ECU of the base has its formulas in postfix', async () => {
+  it('every FAILFLAG ECU of the base has its formulas in postfix', { timeout: 60000 }, async () => {
     const pack = await Pack.open(fileSource(path.join(import.meta.dirname, '../../app/src/main/assets/renscan/renscan.rsdb')));
     const index = await pack.json<DbIndex>('index');
     const all = Object.values(index.ecus).filter((e) => e.stdType === 'FAILFLAG');

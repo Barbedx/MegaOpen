@@ -12,6 +12,7 @@
     "db:convert": "node tools/convert.ts",
     "db:subset": "node tools/subset.ts",
     "db:inspect": "node tools/db-inspect.ts",
+    "tests:list": "node tools/gen_tests.ts",
     "db:ecu": "node tools/ecu-dump.ts",
     "db:check": "node tools/ecu-check.ts"
   },

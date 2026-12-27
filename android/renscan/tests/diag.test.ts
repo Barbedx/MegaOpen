@@ -7,6 +7,9 @@ import { BoardLink, BoardRefused } from '../src/diag/boardLink';
 import { scanCar, pollData, type ScanLink } from '../src/diag/scan';
 import { demoShape, encodeParam, EcuSession, packData, parseDump, udsStatusBits, vinWithCrc } from '../src/diag/session';
 import { nodeXml } from '../tools/node-io';
+import { release } from '../src/diag/release';
+
+release.writes = true; // the code that waits, off in this release (tests/release.test.ts)
 
 /** A demo link that answers by a function. */
 class Told extends DemoLink {

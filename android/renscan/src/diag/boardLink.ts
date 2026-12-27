@@ -5,7 +5,8 @@
  * BoardPort: inside MegaOpen Companion, the app's bridge (transport/companionBridge.ts).
  */
 import type { CanTarget, Copy, DiagLink, IsoTarget, Op, WriteLink } from './link.ts';
-import { ARMED_SERVICES, READ_SERVICES, Stopped, WriteGate } from './link.ts';
+import { ARMED_SERVICES, changes, NotKept, READ_SERVICES, Stopped, WriteGate } from './link.ts';
+import { changeAllowed, WRITES_OFF } from './release.ts';
 
 export { needsArm } from './link.ts';
 
@@ -49,6 +50,7 @@ export const BOARD_REFUSALS: Record<string, string> = {
   obd_key_off: 'запалювання вимкнено: увімкни його',
   obd_fault: 'на платі MegaOpen зафіксовано помилку шини CAN',
   obd_tx: 'CAN-контролер плати MegaOpen не готовий',
+  write_off: 'у цій версії застосунок записів і таких скидань не надсилає',
 };
 
 /** The board refused a request; `code` is its word ("obd_arm"). */
@@ -246,6 +248,7 @@ export class BoardLink implements DiagLink {
     req = req.replace(/\s/g, '').toUpperCase();
     if (!hexOnly(req) || req.length % 2) throw new Error(`невірний запит "${req}"`);
     if (req.startsWith('1140')) return '7F1111'; // configuration reset, blocked as in pyren
+    if (changes(req) && !changeAllowed(b.tx, req)) throw new NotKept(WRITES_OFF);
     this.gate.check(req, op);
     const cacheable = opts.cache !== false && READ_SERVICES.includes(req.slice(0, 2));
     if (cacheable && b.cache.has(req)) return b.cache.get(req)!;
