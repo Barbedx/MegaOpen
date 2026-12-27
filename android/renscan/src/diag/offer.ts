@@ -9,13 +9,20 @@ import type { DataRef, EcuDef, Screen, SubFunction } from '../db/ecuDef.ts';
 export type Offer = (command: string) => boolean;
 
 /**
- * An actuator test: pyren's type `AC`, and every request of it drives an output or a routine
- * (30, 2F, 31, 32). A few `AC` commands of the base write (3B) or reset (11): they are not tests.
+ * `AC` commands that set the engine's block up: the compressor's work forbidden / allowed again (AC255, AC256), the
+ * electrical consumers held off / let go (AC099, AC100; the same `31 06 00` is a setting, `VP`, in other engines).
  */
-export function isActuatorTest(def: Pick<EcuDef, 'commands' | 'services'>, command: string): boolean {
+const SETTINGS = ['316B0001', '316B0000', '310600', '320600'];
+
+/**
+ * An actuator test: pyren's type `AC`, and every request of it drives an output or a routine
+ * (30, 2F, 31, 32). A few `AC` commands of the base write (3B), reset (11) or set up: they are not tests.
+ */
+export function isActuatorTest(def: Pick<EcuDef, 'info' | 'commands' | 'services'>, command: string): boolean {
   const c = def.commands[command];
   if (!c || c.type !== 'AC' || c.scenario || c.serviceIds.length === 0) return false;
-  return c.serviceIds.every((id) => /^(30|2F|31|32)/i.test(def.services[id]?.startReq ?? ''));
+  const reqs = c.serviceIds.map((id) => (def.services[id]?.startReq ?? '').toUpperCase());
+  return reqs.every((r) => /^(30|2F|31|32)/.test(r)) && !(def.info.dst.toUpperCase() === '7A' && reqs.some((r) => SETTINGS.includes(r)));
 }
 
 /** The base has no other request to the output this test drives: nothing there could stop it. */

@@ -55,6 +55,8 @@ export const walkScreens = (own: Own[]) => describe('the screens', () => {
       was = now;
     }
   };
+  /** What the screen and the question said before a command went, by its first request. */
+  const said = new Map<string, { screen: string; asked: string }>();
   /** Every button of the screen pressed, its question agreed to; every item opened, and so on down. */
   async function walk(depth: number, seen: Set<string>, closed: Set<string>): Promise<void> {
     await settle();
@@ -73,6 +75,9 @@ export const walkScreens = (own: Own[]) => describe('the screens', () => {
       await settle();
       const yes = [...document.querySelectorAll<HTMLButtonElement>('.modal button.danger')].at(-1);
       if (yes) {
+        const red = (e: Element) => [...e.querySelectorAll('.error')].map((x) => x.textContent).join(' ');
+        const box = document.querySelector('.modal')!;
+        for (const r of (box.querySelector('pre')?.textContent ?? '').split('\n')) said.set(r, { screen: red(page()), asked: red(box) });
         yes.click();
         for (;;) {
           await tick();
@@ -105,13 +110,17 @@ export const walkScreens = (own: Own[]) => describe('the screens', () => {
     const seen = new Set<string>();
     await walk(4, seen, closed);
     const listed = [...seen].map((s) => s.split('\n')[1].match(/^(CF|VP|SC|RZ)\d{3}/)?.[0]).filter((c) => c);
-    expect(new Set(listed), 'commands offered besides the tests').toEqual(new Set(name === '10088' ? ['RZ001', 'RZ005'] : ['RZ001']));
+    expect(new Set(listed), 'commands offered besides the tests').toEqual(new Set(name === '10088' ? ['RZ001', 'RZ005', 'SC006', 'SC007'] : ['RZ001']));
     const went = new Set(wire.map((w) => w.split(' ')[1]).filter(changes));
     for (const r of went) expect(changeAllowed(tx, r), r).toBe(true);
     expect([...went].filter((r) => /^(3B|2E|27)/.test(r))).toEqual([]);
     expect(went).toContain('14FF00');
     expect(closed.size, 'DDT buttons that change something say they are off').toBeGreaterThan(0);
-    if (name === '10088') expect([...went]).toEqual(expect.arrayContaining(['11FF', '30250005']));
+    if (name === '10088') expect([...went]).toEqual(expect.arrayContaining(['11FF', '30250005', '31080002', '31080003']));
+    // Red, and both before the press and in the question.
+    const warned = (r: string, words: string) => expect([said.get(r)?.screen, said.get(r)?.asked], r).toEqual([expect.stringContaining(words), expect.stringContaining(words)]);
+    if (name === '10088') warned('11FF', 'стирає ВСЕ навчене');
+    if (name === '10037') for (const r of ['30042001', '30042002']) warned(r, 'Приберіть з отворів руки');
     if (name === '10037') expect([...went]).toEqual(expect.arrayContaining(['30042001', '30042002', '30010003']));
     if (name === '10032') expect([...went].filter((r) => !r.startsWith('14'))).toEqual([]);
     core.pop();

@@ -202,15 +202,20 @@ class RenScanHost(
         private val READS = setOf(0x01, 0x02, 0x03, 0x05, 0x06, 0x07, 0x09, 0x0A, 0x10, 0x12, 0x17, 0x18, 0x19, 0x1A, 0x21, 0x22, 0x23, 0x3E)
         private const val ENGINE = 0x7E0
 
+        /** The faults cleared, whole and exact: another `14` of the base wipes what a gearbox has learned (diag/release.ts). */
+        private val CLEAR = setOf("14FF00")
+        private val CLEARS = mapOf(0x740 to CLEAR + "144000", 0x752 to CLEAR + "14FFFFFF")
+
         /**
-         * The app's own door, whatever the page asks: a read, the faults cleared (`14`), the engine's `11 FF`, a test's
+         * The app's own door, whatever the page asks: a read, the faults cleared ([CLEARS]), the engine's `11 FF`, a test's
          * request byte for byte as the base has it ([RenScanTests]; the airbag has none). A write (`3B`, `2E`) or
          * another reset does not leave: the page's code for them is off (diag/release.ts, the same list;
          * docs/BACKLOG.md says what turning it on takes).
          */
         fun changeAllowed(tx: Int, req: ByteArray): Boolean {
             val s = req.firstOrNull()?.toInt()?.and(0xFF) ?: return false
-            return s in READS || s == 0x14 || RenScanTests.BY_TX[tx]?.contains(req.joinToString("") { "%02X".format(it) }) == true ||
+            val r = req.joinToString("") { "%02X".format(it) }
+            return s in READS || r in (CLEARS[tx] ?: CLEAR) || RenScanTests.BY_TX[tx]?.contains(r) == true ||
                 (tx == ENGINE && s == 0x11 && req.size == 2 && req[1] == 0xFF.toByte())
         }
 

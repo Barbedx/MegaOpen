@@ -4,6 +4,7 @@
  *   sg/<OptimizerId>  how to get it (services, mnemonics, formulas)
  * Behaviour follows pyren3's mod_ecu*.py; the result is plain data.
  */
+import { addDdtCommands } from './ddtCommands.ts';
 import type { Pack } from './pack';
 import type { EcuInfo, SgDict } from './types';
 import { all, attr, first, type XmlEl, type XmlParse } from './xml.ts';
@@ -180,7 +181,7 @@ export async function loadEcuDef(pack: Pack, info: EcuInfo, texts: Texts, parse:
   const entries = ecuEntries(pack, info);
   if (!entries) throw new Error(`у базі немає опису блока ${info.name}`);
   const [fg, sg] = await Promise.all([pack.text(entries.fg), pack.json<SgDict>(entries.sg)]);
-  return buildEcuDef(info, fg, sg, texts, parse);
+  return addDdtCommands(buildEcuDef(info, fg, sg, texts, parse));
 }
 
 export function buildEcuDef(info: EcuInfo, fgXml: string, sg: SgDict, texts: Texts, parse: XmlParse): EcuDef {

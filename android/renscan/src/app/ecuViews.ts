@@ -829,7 +829,7 @@ function commandView(ctx: EcuCtx, command: Command): View {
     ...risks(ctx, command),
     reqs.includes(RESET) ? h('div', { class: 'error' }, 'Це стирає ВСЕ навчене блоком мотора разом, а не лише заслінку: її упори, відпущену педаль, холостий хід, суміш, маховик. Назад цього не повернути: блок навчається наново.') : null,
     reqs.some((r) => r.startsWith('14')) ? h('div', { class: 'warn' }, 'Блок забуде всі запам\'ятовані несправності, копії не буде: назад їх не повернути.') : null,
-    ctx.ecu.tx.toUpperCase() === '74B' && reqs.some((r) => /^3004200[12]$/.test(r)) ? h('div', { class: 'error' }, 'Вікна поїдуть самі, без кнопки. Приберіть з отворів руки, дітей і речі. Зупинити їх звідси не можна: pyren команди зупинки не має.') : null,
+    ctx.ecu.tx.toUpperCase() === '74B' && reqs.some((r) => /^3004200[12]$/.test(r)) ? h('div', { class: 'error' }, 'Вікна поїдуть самі, без кнопки. Приберіть з отворів руки, дітей і речі. Зупинити їх звідси не можна.') : null,
     command.prerequisite
       ? h('div', { class: 'warn' }, command.prerequisite)
       : test ? h('div', { class: 'warn' }, 'Запалювання ввімкнено, двигун заглушено, авто стоїть.') : null,

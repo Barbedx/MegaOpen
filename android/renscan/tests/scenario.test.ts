@@ -48,7 +48,7 @@ describe('the scenarios of the base', () => {
     expect(scenarioFile({ scenario: 'scenEngine:x?scen=abc' })).toBe('');
   });
 
-  it('the OBD test: whole on 10016, not offered on 10088 (it names AC022/AC023 the block has not)', async () => {
+  it('the OBD test: whole on 10016; on 10088, whose base lacks AC022/AC023, by its DDT file', async () => {
     const a = await load('10016', 'sondeo21');
     const t = obdTest(a.def, a.s, texts)!;
     expect(t.command.serviceIds.length).toBeGreaterThan(0);
@@ -59,9 +59,15 @@ describe('the scenarios of the base', () => {
     expect(etats.length).toBeGreaterThan(0);
     expect(t.conditions).toHaveLength(etats.length);
     for (const c of t.conditions) expect([a.def.states[c.state.name] !== undefined, c.want !== '', c.text !== '']).toEqual([true, true, true]);
-    const b = await load('10088', 'sondeo21');
-    expect(obdTest(b.def, b.s, texts)).toBeNull();
-    expect(partsOf(b.def, b.s, texts).missing.some((x) => /^AC02[23]$/.test(x))).toBe(true);
+    for (const id of ['10016', '10088', '10104']) {
+      const def = await loadEcuDef(pack, index.ecus[id], texts, nodeXml);
+      const starts: Record<string, string[]> = {};
+      for (const c of Object.values(def.commands).filter((x) => x.scenario && scenarioKind(x) === 'sondeo21')) {
+        const o = obdTest(def, parseScenario(nodeXml(await pack.text(scenarioFile(c)))), texts)!;
+        starts[c.codeMR] = o.command.serviceIds.map((i) => `${def.services[i].startReq} ${def.services[i].simpleRsp} ${def.services[i].delay}`);
+      }
+      expect(starts, id).toEqual({ SC006: ['31080002 710801 1000'], SC007: ['31080003 710801 1000'] });
+    }
   });
 });
 

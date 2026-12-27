@@ -3632,10 +3632,15 @@ The owner, 2026-12-27: only the safe goes out (faults, the engine's `11 FF`, tes
 
 Could be added, the owner decides:
 
-- **The roof by DDT**: «Roof» `30 03 20`, «Trunklid» `30 02 20`, stop `30 03 11` (`UCT_E84_SERIE_3`, «Manual Control»). pyren has no such
-  command. The request has no direction, the file gives no conditions and does not say whether the block checks its own (speed under 3 km/h, the boot
-  closed, the blind closed, the roll bar down) under it.
+- **The roof: not now** (the owner, 2026-12-27: «Ні ладно поки не будем»; the button is, by the owner's memory, «здається» the one used). pyren
+  has it in its DDT mode, not in its menus: block 10037 «UCT E84» (0x74B) > «DDT : DDT screens» (the DDT base beside pyren, file
+  `UCT_E84_SERIE_3.xml`) > Settings > «Expert Mode» (without it nothing is sent) > After Sales > «Manual Control» > «Hydraulic»: «Roof»
+  `30 03 20`, «Stop» `30 03 11`, «Trunklid» `30 02 20`. Not known: the file is of versions 0000-0002 and this car's block is 0004; the
+  request has no direction; whether the block checks its own conditions (speed under 3 km/h, the boot closed, the blind closed, the roll bar
+  down) under it. No log has it: the car's whole CAN record and pyren's session of 2026-08-09 only read this block. pyren's usual menus
+  have the windows, the boot's locks, the buzzers and the cluster's messages of the block; its macros and scenarios have no roof either.
 - **Stop for the windows' test**: DDT has `30 04 11 00` (Wind Stop); pyren's `AC004` / `AC005` start the windows and have none.
+- **Reading scenarios** (`ssppx91`, `ct1carte`, `ctchoc`, `dent1`) are off with the rest; the owner asked back only the OBD tests (rc11).
 
 ### Architecture (accepted 2026-11-04, fixed in this order)
 

@@ -8,9 +8,12 @@ airbag 10032. The roof answers at 0x74B (10037 is the base's only one).
 
 ## What the release changes in a block
 
-**The safe only (the owner, 2026-12-27):** faults cleared (`14`), the engine's learned values reset (`11 FF`), the
-actuators' tests (`AC`; the airbag has none). Reading is whole. Everything else that changes a block is written but
-**off**: configuration, the VIN, the injectors' codes, cards, scenarios, DDT's writes, resets and outputs. Below,
+**The safe only (the owner, 2026-12-27):** faults cleared, the engine's learned values reset (`11 FF`), the
+actuators' tests (`AC`; the airbag has none), the engine's OBD tests (SC006, SC007). A clear is exactly `14 FF 00`, at 0x740 also
+`14 40 00`, at 0x752 also `14 FF FF FF`: every clear of the base; its other `14` (0x7E1: `14 00 02`, `14 00 03`, `14 FF 01`...) wipe
+what a gearbox has learned. Not tests though `AC`: AC255 / AC256 (the compressor forbidden / allowed), AC099 / AC100 (the electrical
+consumers held off). Reading is whole. Everything else that changes a block is written but
+**off**: configuration, the VIN, the injectors' codes, cards, the other scenarios, DDT's writes, resets and outputs. Below,
 «open» about a write or a scenario means that its code is there. Four doors, each by itself:
 
 1. the page does not list the command; a DDT button is greyed with the reason;
@@ -122,8 +125,9 @@ CLIP's program, not in the base. pyren has a script for some, and so do we:
 
 - **`sondeO21`** (the OBD test of the catalyst and of the oxygen sensors; 10016,
   10104): the conditions as the block says them, the start (`31 08 00 0x`), then
-  the phase and the result until it is done. **The owner's 10088 names AC022 / AC023, which
-  this block has not**: the page shows its values and says why it cannot start.
+  the phase and the result until it is done. The owner's 10088 names AC022 / AC023, which pyren's base
+  of this block lacks; its DDT file has them (`S3000_A791_Can_1_X84`, «SRBLID OBDSAV» `31 08 00 02` / `03`), the same bytes as in 10016:
+  added by `src/db/ddtCommands.ts` (rc11). Not yet run on the real block.
 - **`calinj1`** (the diesels' injector codes): four codes, their length and characters
   by the scenario, one write, each read back and compared.
 - **`paraminj1`** (the diesels, after a repair): the buttons this version of the block
@@ -194,7 +198,7 @@ RZ005 is the whole list, not the throttle alone.
 
 Open since part 2: VP013 / VP008 lock and unlock the injectors (`31 01 00`,
 `32 01 00`), VP014 / VP015 (`3B 81`, `3B C1`), VP010 (the VIN). SC001 / SC003 have no request in
-the base. SC006 / SC007 (catalyst, oxygen sensors) name commands this block has not.
+the base. SC006 / SC007 (catalyst, oxygen sensors) start by the DDT file's requests.
 
 ## What the board 2.0.15 does not let out
 

@@ -116,7 +116,7 @@ export function obdVerdict(t: Pick<ObdTest, 'messages'>, result: string): { cls:
   return { cls: OBD_CLASS[m.id] ?? 'warn', text: m.text };
 }
 
-/** null: this block lacks what the scenario names (10088: AC022, AC023). */
+/** null: this block lacks what the scenario names. The two commands of 10088 come from its DDT file (db/ddtCommands.ts). */
 export function obdTest(def: EcuDef, s: Scenario, texts: Record<string, string>): ObdTest | null {
   const st = (code: string | undefined): DataRef | null => {
     const x = stateOf(def, code ?? '');

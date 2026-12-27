@@ -59,7 +59,7 @@ describe('what is offered inside MegaOpen Companion', () => {
     const pack = await Pack.open(fileSource('../app/src/main/assets/renscan/renscan.rsdb'));
     const index = await pack.json<DbIndex>('index');
     const d = await loadEcuDef(pack, index.ecus['10088'], {}, nodeXml);
-    expect(Object.keys(d.commands).filter((c) => isActuatorTest(d, c)).sort()).toEqual(['A004', 'A015', 'A017', 'A018', 'A019', 'A027', 'A038', 'A039', 'A255', 'A256']);
+    expect(Object.keys(d.commands).filter((c) => isActuatorTest(d, c)).sort()).toEqual(['A004', 'A015', 'A017', 'A018', 'A019', 'A022', 'A023', 'A027', 'A038', 'A039']);
     expect(d.services[d.commands.R005.serviceIds[0]].startReq).toBe('11FF');
     expect(changedBy(d, 'R005').map((r) => r.name)).toEqual(['E013', 'P022', 'P023', 'P021', 'P010', 'P014', 'E006']);
     expect(changedBy(d, 'R001')).toEqual([]);
