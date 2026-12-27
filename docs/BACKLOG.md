@@ -17,15 +17,15 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-27 (#555): code with no caller in the product, left in (a doubt each).**
-  Without any caller: `PanelOps::postTime/postMenu/postHighlight/postConfirmBox/postInfoPopup/postMessageBox/postSelectButton/postTextStyled/postRaw/postKey/postAbort`,
-  `Ui::splashNow/noteManualClock/queueNotice` (display features); `KeyPath` `gestureCfg/resMapCfg/resLearnReq/affaMap/affaKeys/affaCfg/keyLast/engineEvents`,
-  `Config::saveKeyMap/saveAffaMap/savePaneBits/saveResMap/saveHuSend`, `Car::ruleSet/ruleLive/formulaSet/testRule`,
-  `Hu::sendNowWait` with its request channel, `CanSniffer::requestBaseline`, `ResistiveKeySink::liveOhms`, `ResistiveMap::usedMasks`
-  (the editors' way in: the stored maps have no writer now, but Config still reads them); `MediaInfo` queue / shuffle / repeat
-  fields; `Migrations::Carry` (only its test reads it). Called by tests only: `Cfg::CarFile` get/put/upgrade, `CapFormat` encode/decode,
-  `Vehicle` `setDdtSignal/setDiagPeriodMs`, `ResistiveMap::autoAssign`, `Rav4Emitter` setters and more. `AGENTS.md` is an old copy of
-  CLAUDE.md. `tools/benchsim.py test` expects the board to poll the ECUs itself (the app does since F4).
+- **2026-12-27 (#555): code with no caller in the product, left in: the owner decides.** Astra's review says "remove"
+  to all but the `save*` and the constants. (1) Display wrappers, 0 callers: `PanelOps::postTime/postMenu/postHighlight/postConfirmBox/postInfoPopup/postMessageBox/postSelectButton/postTextStyled/postRaw/postKey/postAbort`,
+  `Ui::splashNow/noteManualClock/queueNotice`. (2) The editors' way in, 0 callers: `KeyPath` `gestureCfg/resMapCfg/resLearnReq/affaCfg/keyLast`,
+  `Car::ruleSet/ruleLive/formulaSet/testRule`, `Hu::sendNowWait` with its request channel; `Config::saveKeyMap/saveAffaMap/savePaneBits/saveResMap/saveHuSend`
+  are the only writers of keys Config reads (removing them needs a migration step). (3) Called by tests only: `cfg/CarFile` get/put/upgrade, `diag/DdtWatch` `Watch`,
+  `Migrations::Carry`, `CapFormat` v1 encode/decode, `Vehicle::setDdtSignal/setDiagPeriodMs`, `ResistiveMap::autoAssign`, `Rav4Emitter` setters.
+  (4) Protocol constants with no use: `Mo.kt` (`OTA_IMAGE`, `NO_SLOT`, `DIAG_BAD`, `OBD_PARAM`, ...), kept as the protocol's table.
+- **2026-12-27 (#555): `AGENTS.md` is an old copy of CLAUDE.md** (the log level, `/api/knobs`, the poll rules of 2026-12-22 missing).
+- **2026-12-27 (#555): `tools/benchsim.py test` waits 60 s for the board to poll an ECU itself** (`the DUT reads an ECU`); since F4 the app does, so it fails on a board alone.
 - **2026-12-25 — The 3D town, known gaps** (`CityWorld.kt`): bridges and flyovers lie flat on the ground; the
   carriageway's width goes by the road's class, the map's file has no lanes. Speed, memory and heat on the DUDU not measured.
 - **2026-12-25 — The PC viewer (`tools/ccview`) does not know the graphics waves**: no own materials (paint, road,
