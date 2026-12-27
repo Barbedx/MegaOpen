@@ -18,10 +18,10 @@ or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
 - **2026-12-27 (#555): code with no caller in the product, left in: the owner decides.** Astra's review says "remove"
-  to all but the `save*` and the constants. (1) Display wrappers, 0 callers: `PanelOps::postTime/postMenu/postHighlight/postConfirmBox/postInfoPopup/postMessageBox/postSelectButton/postTextStyled/postRaw/postKey/postAbort`,
+  to all but the `save*` and the constants. (1) Display wrappers, 0 callers: `PanelOps::postTime/postMenu/postHighlight/postConfirmBox/postInfoPopup/postMessageBox/postSelectButton/postTextStyled/postKey/postAbort`,
   `Ui::splashNow/noteManualClock/queueNotice`. (2) The editors' way in, 0 callers: `KeyPath` `gestureCfg/resMapCfg/resLearnReq/affaCfg/keyLast`,
   `Car::ruleSet/ruleLive/formulaSet/testRule`, `Hu::sendNowWait` with its request channel; `Config::saveKeyMap/saveAffaMap/savePaneBits/saveResMap/saveHuSend`
-  are the only writers of keys Config reads (removing them needs a migration step). (3) Called by tests only: `cfg/CarFile` get/put/upgrade, `diag/DdtWatch` `Watch`,
+  are the only writers of keys Config reads (removing them needs a migration step). (3) Called by tests only: `diag/DdtWatch` `Watch`,
   `Migrations::Carry`, `CapFormat` v1 encode/decode, `Vehicle::setDdtSignal/setDiagPeriodMs`, `ResistiveMap::autoAssign`, `Rav4Emitter` setters.
   (4) Protocol constants with no use: `Mo.kt` (`OTA_IMAGE`, `NO_SLOT`, `DIAG_BAD`, `OBD_PARAM`, ...), kept as the protocol's table.
 - **2026-12-27 (#555): code that reads an older format, left in on purpose.** Each moves stored data once; none is a shim for an older board or app.
@@ -30,8 +30,6 @@ where.
   - `CarLook.kt` `migration` / `fromOld`: the car's look from SharedPreferences `car_view` (before 2026-12-11) into the DataStore. Without it an update from such an install loses the colour, the body and the plate.
   - `Rav4Emitter.cpp` `DOORS_MIGRATED` and the 32-byte blob (v1) in `Tuning::fromBlob`: a board's stored head-unit tuning (NVS). Without them a board with an old blob gets the bonnet shown open (doors length 1) or loses its tuning. Stays: board 2.0.15 reads the same blob.
 - **2026-12-27 (#555): knob readings nobody shows**: `Knobs::Service::Live` `potRaw/potLevel/potZone/potSteps`, `mA/mAWanted`, `busy` lost their reader with `/api/knobs/live`; `docs/knobs.md` §3-4 still names buttons of the old Кнопки page.
-- **2026-12-27 (#555): `AGENTS.md` is an old copy of CLAUDE.md** (the log level, `/api/knobs`, the poll rules of 2026-12-22 missing).
-- **2026-12-27 (#555): `tools/benchsim.py test` waits 60 s for the board to poll an ECU itself** (`the DUT reads an ECU`); since F4 the app does, so it fails on a board alone.
 - **2026-12-25 — The 3D town, known gaps** (`CityWorld.kt`): bridges and flyovers lie flat on the ground; the
   carriageway's width goes by the road's class, the map's file has no lanes. Speed, memory and heat on the DUDU not measured.
 - **2026-12-25 — The PC viewer (`tools/ccview`) does not know the graphics waves**: no own materials (paint, road,

@@ -8,7 +8,7 @@
 > (the settings registry, `src/cfg/SettingsRegistry.cpp`); the panel alerts
 > moved from `/api/map` to `/api/settings` `alerts`. `/api/link*`, the DevKit
 > + board V setup and `docs/bench.md` with its bench CAN instruments are
-> deleted. `/api/logs?since=` has no `boot` field: only the page read it.
+> deleted.
 
 Branch `feat/ui-v2`, cut from `refactor/event-tasks` at 2e04085. Written 2026-10-16.
 
@@ -132,10 +132,10 @@ These are the changes only. Everything not named stays as it is.
   - `GET /api/canbox/catalog`
   - the `actions` arrays in `/api/affamap`, `/api/knobs` and `/api/macros`
   - `styles` in `/api/media`
-- `GET /api/logs?since=N` returns `{lines:[{n,t,l,tag,msg}], next, lost, more, dropped, boot}` from a LogBus ring with sequence numbers. It replaces `/ws`, `WsStream` and the K/L/T/V/J web-sink prefixes. `GET /api/logs` without `since` keeps today's file list.
+- `GET /api/logs?since=N` returns `{lines:[{n,t,l,tag,msg}], next, lost, more, dropped}` from a LogBus ring with sequence numbers. It replaces `/ws`, `WsStream` and the K/L/T/V/J web-sink prefixes. `GET /api/logs` without `since` keeps today's file list.
   - `n` is the line's number (1, 2, … since boot); `t` is uptime in ms; `l` is `ERR`…`TRC` (a line without a level is `INF`); `tag` is one of `logTags`; `msg` keeps the line's own `[cat]`.
   - `next` is the `since` for the next poll. `lost` counts lines the ring evicted before this reader got to them (the page shows a marker; on the first poll, `since=0`, it is only the boot lines already gone). `more:true`: the answer was capped (200 lines or ~8 kB), ask again at once.
-  - `dropped` counts lines the full ring refused since boot; the page marks each increase. `boot` changes every boot (`esp_random()`); when it changes, the page restarts at `since=0` with no marker. A `since` past the newest line reads from the start as well.
+  - `dropped` counts lines the full ring refused since boot; the page marks each increase. A `since` past the newest line reads from the start as well.
   - The ring is the LogBus's own (`LogRing.h`): sent lines stay in it until a new line needs the room. No second buffer.
 - `POST /api/reboot` replaces the reboots that happen as a side effect of `/api/settings`, `/api/wifi` and `/api/display`. Those now save and answer `{ok:true,pendingReboot:true}`, or `{ok:true}` when nothing that is read only at boot changed. `/api/reboot` answers `{ok:true}`, then restarts (reply, 300 ms, restart: the one helper `/api/factory` and `/api/can/role` use as well).
   - Boot-only: `bleMode`, `canRxPin`/`canTxPin`, `canRole`, `apPass`; the WiFi networks; `displayType` and `panelRole` (registry entries since 1.9; `POST /api/display` is gone).
