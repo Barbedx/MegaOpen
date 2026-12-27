@@ -13,6 +13,7 @@
 #include "../ui/SignalText.h"
 #include "../utils/LogBus.h"
 #include "../vehicle/VehicleState.h"
+#include "../Version.h"
 #include "ScreenStore.h"
 
 namespace App
@@ -372,6 +373,9 @@ namespace App
             s_menu.begin(&s_model, d.car ? &s_carView : nullptr);
             s_menu.offerRecovery(d.recovery != nullptr);
             s_menu.offerSaveCan(d.saveCan != nullptr);
+            // The release tag without its "v" (it tells an rc), else the version.
+            const char* tag = MegaOpen::releaseTag();
+            s_menu.showVersion(tag[0] == 'v' ? tag + 1 : MEGAOPEN_VERSION);
         }
 
         bool filter(const Keys::Event& e)

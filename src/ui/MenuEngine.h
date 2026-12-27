@@ -16,7 +16,8 @@
 //   ├─ Live data     one row per signal group the car has data for, then the
 //   │                signals of that group, read-only
 //   ├─ Screen off    the panel's glass only; a knob press lights it again
-//   └─ Service       the registry's Service group, Test: text offset (a test
+//   └─ Service       Firmware (the board's version, read-only), the registry's
+//                    Service group, Test: text offset (a test
 //                    screen on the glass, again = off), then Reboot board,
 //                    which asks first: "< No" (the cursor) / "Yes, reboot"
 //
@@ -90,6 +91,10 @@ namespace MenuUi
         // has the blackbox.
         void offerSaveCan(bool on) { _saveCan = on; }
 
+        // «Firmware», read-only, the first row of Service: the version this image
+        // reports. Not copied: `v` stays put. nullptr: no row.
+        void showVersion(const char* v) { _version = v; }
+
         // Opens at the root, cursor on the first row after "< Exit".
         void open();
         void close();
@@ -138,7 +143,7 @@ namespace MenuUi
         // «Yes, recovery»); Restart and Recovery are those «Yes».
         enum class Kind : uint8_t { Back, Exit, Group, Setting, CarRoot, CarGroup, Signal,
                                     PowerOff, RebootAsk, Restart, TestScreen,
-                                    RecoveryAsk, Recovery, SaveCan };
+                                    RecoveryAsk, Recovery, SaveCan, Version };
         struct Item { Kind kind; uint8_t ref; };   // ref: registry index, car group or signal
         struct Level { Kind kind; uint8_t ref; uint8_t cursor; uint8_t top; };
 
@@ -153,6 +158,7 @@ namespace MenuUi
         const CarView*    _car = nullptr;
         bool               _recovery = false;
         bool               _saveCan = false;
+        const char*        _version = nullptr;
         bool    _open = false;
         bool    _editing = false;
         int32_t _editValue = 0;

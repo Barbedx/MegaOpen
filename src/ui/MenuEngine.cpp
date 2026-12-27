@@ -86,6 +86,7 @@ namespace MenuUi
                 const bool root = lv.ref == ROOT;
                 const char* parent = root ? nullptr : Registry::at(lv.ref).id;
                 int service = -1;
+                if (!root && _version && isService(lv.ref)) add(Kind::Version, 0);
                 for (size_t i = 0; i < Registry::count() && i < ROOT; ++i) {
                     const SEntry& e = Registry::at(i);
                     if (!(e.flags & F_MENU)) continue;
@@ -234,7 +235,8 @@ namespace MenuUi
             case Kind::Group:    enter(Kind::Group, it.ref); return Out::Redraw;
             case Kind::CarRoot:  enter(Kind::CarRoot, 0); return Out::Redraw;
             case Kind::CarGroup: enter(Kind::CarGroup, it.ref); return Out::Redraw;
-            case Kind::Signal:   return Out::None;
+            case Kind::Signal:
+            case Kind::Version:  return Out::None;
             case Kind::PowerOff: close(); return Out::PowerOff;
             case Kind::RebootAsk: enter(Kind::RebootAsk, 0); return Out::Redraw;
             case Kind::Restart:  close(); return Out::Restart;
@@ -284,6 +286,7 @@ namespace MenuUi
             case Kind::RecoveryAsk: lay(out, cap, "Recovery mode", ">"); break;
             case Kind::Recovery: lay(out, cap, "Yes, recovery", nullptr); break;
             case Kind::SaveCan:  lay(out, cap, "Save CAN", nullptr); break;
+            case Kind::Version:  lay(out, cap, "Firmware", _version); break;
             case Kind::TestScreen: lay(out, cap, "Test: text offset", nullptr); break;
             case Kind::Signal: {
                 char row[COLS + 1];

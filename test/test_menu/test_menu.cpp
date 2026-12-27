@@ -444,6 +444,36 @@ void test_save_can_row()
     TEST_ASSERT_FALSE(f.e.isOpen());
 }
 
+// «Firmware» (#468): Service opens with the board's own version under «< Back»;
+// read-only, whole on the glass with the longest version; no version, no row.
+void test_service_firmware_version()
+{
+    Fixture f;
+    TEST_ASSERT_TRUE(f.into({"Service"}));
+    TEST_ASSERT_FALSE(f.go("Firmware"));
+    const uint8_t without = f.e.count();
+    for (const char* v : {"2.0.15", "2.1.0-rc1", "2.10.15-rc1"}) {
+        f.e.close();
+        f.e.showVersion(v);
+        f.e.open();
+        TEST_ASSERT_TRUE(f.into({"Service"}));
+        TEST_ASSERT_EQUAL(without + 1, f.e.count());
+        Engine::Screen s;
+        f.e.screen(s);
+        TEST_ASSERT_EQUAL_STRING("Service", s.header);
+        TEST_ASSERT_EQUAL_STRING("< Back", s.row[0]);
+        const std::string row = f.item(1);
+        TEST_ASSERT_EQUAL_STRING(pad("Firmware", v).c_str(), row.c_str());
+        TEST_ASSERT_EQUAL(ROW_COLS, row.size());
+        TEST_ASSERT_EQUAL_STRING(row.c_str(), s.row[1]);
+        TEST_ASSERT_TRUE(f.go("Firmware"));
+        TEST_ASSERT_EQUAL(Out::None, f.e.key(Cmd::Select));    // nothing to press
+        TEST_ASSERT_TRUE(f.e.isOpen());
+        TEST_ASSERT_FALSE(f.e.editing());
+        TEST_ASSERT_EQUAL(1, f.e.depth());
+    }
+}
+
 // «Screen off» darkens the glass only; its row says how it comes back.
 void test_screen_off()
 {
@@ -1161,6 +1191,7 @@ int main(int, char**)
     RUN_TEST(test_recovery_mode_asks_first);
     RUN_TEST(test_save_can_row);
     RUN_TEST(test_service_test_screen);
+    RUN_TEST(test_service_firmware_version);
     RUN_TEST(test_car_groups_with_data_only);
     RUN_TEST(test_refresh_when_data_goes);
     RUN_TEST(test_screen_sliding_window);

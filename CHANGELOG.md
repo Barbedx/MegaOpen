@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- **The board's version in the panel menu**: Service › Firmware, read-only (needs the next board image).
+
 ## [2.1.0] - 2026-12-25
 
 Companion only: the board stays on 2.0.15 (no board image in this release). Checked by unit tests and in the emulator; **not yet measured on a head unit** (fps, heat, memory).

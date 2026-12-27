@@ -56,7 +56,7 @@ Settings and car data on the car's own display.
 | **Lights** | the knob rings |
 | **Live data** | the car's signals, read-only |
 | **Screen off (knob on)** | the display only; the board runs on |
-| **Service** | log level, **Test: text offset**, **Save CAN** (a blackbox event), **Reboot board** and **Recovery mode** (each asks first) |
+| **Service** | **Firmware** (the board's version, read-only), log level, **Test: text offset**, **Save CAN** (a blackbox event), **Reboot board** and **Recovery mode** (each asks first) |
 
 A yes/no setting toggles on a press; a number or a list opens in `[brackets]`:
 turn to change, press to keep. Changes are saved at once and are the same
