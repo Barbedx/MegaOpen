@@ -69,6 +69,7 @@ class Session:
         self.t0 = time.time()
         self.armed_until = 0
         self.test_until = 0
+        self.learned = True
 
     def send(self, t, chan=0, payload=b"", flags=FIN, quiet=False):
         with self.wlock:
@@ -133,6 +134,16 @@ class Session:
                 reply = bytearray(b"\x61\x80" + bytes(22))
                 reply[7], reply[17], reply[18] = 0x44, 0xA7, 0x80   # pyren's 10088: S3000 A7
                 reply = bytes(reply)
+            elif req == b"\x11\xFF":
+                # the engine's reset of what it learned (RZ005): armed only
+                if time.time() > self.armed_until:
+                    self.send(DIAG_RESP, chan, struct.pack("<BBHHHI", 3, 9, 0, 0, 0, 0))
+                    return
+                self.learned = False
+                reply = b"\x51\x00"
+            elif req in (b"\x21\xA2", b"\x21\xA3", b"\x21\xA6", b"\x21\xA7"):
+                # the learned values, zeros after the reset
+                reply = b"\x61" + req[1:] + bytes([0x40 if self.learned else 0]) * 40
             elif req[:1] == b"\x30" and len(req) == 4:
                 # an actuator test (pyren 10088): started by 30 xx 00 nn, then asked by 30 xx 01 00
                 # until it is finished (02); armed only, as the board's modify tier

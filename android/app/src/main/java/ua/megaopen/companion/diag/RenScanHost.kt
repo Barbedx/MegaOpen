@@ -158,13 +158,16 @@ class RenScanHost(
 
     companion object {
         /**
-         * Is every command offered in the tab (resets of adaptations, configuration, the VIN write)?
+         * Is every command offered in the tab (the other blocks' resets, configuration, the VIN write)?
          * Off: no menu item and no button for them (the owner, 2026-12-15). The page's code for them
          * stays (the page asks: MODiag.commands, android/renscan/src/diag/offer.ts).
          */
         const val COMMANDS = false
 
-        /** Are the actuator tests offered (the owner, 2026-12-27)? The board lets them out armed and standing. */
+        /**
+         * Are the actuator tests and the engine's resets (the fault memory, what it learned) offered
+         * (the owner, 2026-12-27)? The board lets them out armed and standing.
+         */
         const val ACTUATORS = true
 
         /** The bridge's contract number; the page refuses another one. */

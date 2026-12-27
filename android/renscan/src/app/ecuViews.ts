@@ -2,7 +2,9 @@
 import { ecuEntries, loadEcuDef, type Command, type DataRef, type EcuDef, type Screen } from '../db/ecuDef';
 import { readDataRef } from '../db/values';
 import { graft } from '../db/graft';
-import { functionOffered, isActuatorTest, offerOf, offeredRefs, screenOffered } from '../diag/offer';
+import { functionOffered, hasNoStop, isActuatorTest, offerOf, offeredRefs, screenOffered } from '../diag/offer';
+import { changedBy, readBefore, type Before } from '../diag/before';
+import { boardNever } from '../diag/boardLink';
 import { browserXml } from '../db/xml';
 import { DemoLink, negativeText } from '../diag/link';
 import { canTarget, isoTarget, type Car, type CarEcu, saveCar } from '../diag/scan';
@@ -543,6 +545,19 @@ async function vinScenario(ctx: EcuCtx, command: Command, root: HTMLElement): Pr
   await showVin();
 }
 
+// --- what a command changed: kept per block and command, the last one ------------------------
+
+const beforeKey = (ecu: string, command: string) => `before.${ecu}.${command}`;
+const keepBefore = (ecu: string, command: string, b: Before): void => localStorage.setItem(beforeKey(ecu, command), JSON.stringify(b));
+function loadBefore(ecu: string, command: string): Before | null {
+  try {
+    return JSON.parse(localStorage.getItem(beforeKey(ecu, command)) ?? 'null') as Before | null;
+  } catch {
+    return null;
+  }
+}
+const localTime = (): string => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString();
+
 // --- commands -------------------------------------------------------------------------------
 
 function commandView(ctx: EcuCtx, command: Command): View {
@@ -550,14 +565,18 @@ function commandView(ctx: EcuCtx, command: Command): View {
   if (!offer(ctx)(command.name)) return { title: () => command.label || command.name, render: (root) => void root.append(h('div', { class: 'error' }, 'Цю команду в цій вкладці вимкнено.')) };
   const { session } = ctx;
   const test = isActuatorTest(ctx.def, command.name);
-  // The full text of the base stands on the screen; a test's confirmation repeats the conditions in short, so its buttons stay in sight.
-  const brief = () => (test ? h('div', { class: 'warn' }, 'Запалювання ввімкнено, двигун заглушено, авто стоїть. Тест закінчує сам блок: команди зупинки в базі pyren немає.') : null);
-  const full = () => (command.prerequisite ? h('div', { class: 'warn' }, command.prerequisite) : null);
+  const isReset = command.serviceIds.some((id) => /^11/.test(ctx.def.services[id]?.startReq ?? ''));
+  const conditions = () => [
+    command.prerequisite
+      ? h('div', { class: 'warn' }, command.prerequisite)
+      : test ? h('div', { class: 'warn' }, 'Запалювання ввімкнено, двигун заглушено, авто стоїть.') : null,
+    test && hasNoStop(ctx.def, command.name) ? h('p', { class: 'muted small' }, 'Команди зупинки для цього тесту в базі немає.') : null,
+  ];
   return {
     title: () => command.label || command.name,
     async render(root) {
       root.append(h('p', { class: 'muted small' }, `${command.codeMR} · ${command.name}${command.type ? ` · ${command.type}` : ''}`));
-      root.append(...[brief(), full()].filter((x) => x !== null));
+      root.append(...conditions().filter((x) => x !== null));
       if (/scen_ecri_codevin#/i.test(command.scenario)) return vinScenario(ctx, command, root);
       if (command.scenario) {
         root.append(
@@ -568,9 +587,15 @@ function commandView(ctx: EcuCtx, command: Command): View {
       }
       const plan = await session.planCommand(command);
       if (plan.services.length === 0) {
-        root.append(h('p', { class: 'muted' }, 'У цієї команди немає запитів до блока.'));
+        root.append(h('p', { class: 'muted' }, 'У базі pyren ця команда не має запитів до блока: надсилати нічого, pyren теж її не виконує.'));
         return;
       }
+      const never = plan.services.filter((s) => boardNever(s.request)).map((s) => s.request);
+      if (never.length) {
+        root.append(h('div', { class: 'error' }, `Плата MegaOpen не пропускає цю команду (${never.join(', ')}). Потрібна нова прошивка плати.`));
+        return;
+      }
+      const changed = changedBy(ctx.def, command.name);
 
       let cleanup: void | (() => void);
       if (command.datarefs.length) {
@@ -595,6 +620,16 @@ function commandView(ctx: EcuCtx, command: Command): View {
       if (inputs.length) root.append(h('h3', {}, 'Вибери значення'), choice);
       if (plan.needsTyped) root.append(h('h3', {}, 'Параметр'), h('div', { class: 'row' }, type, typed));
 
+      const kept = h('div', {});
+      const showBefore = (b: Before | null, now?: Before) =>
+        kept.replaceChildren(...(b ? [
+          h('h3', {}, `Було · ${b.at.slice(0, 16).replace('T', ' ')}`),
+          h('div', { class: 'list' }, ...b.rows.map((r, i) =>
+            h('div', { class: 'item' }, h('span', { class: 'grow' }, h('span', { class: 'code' }, r.code), ' ', r.label),
+              h('span', { class: 'value' }, now ? `${r.text || '—'} → ${now.rows[i]?.text || '—'}` : r.text || '—')))),
+        ] : []));
+      showBefore(loadBefore(ctx.ecu.name, command.name));
+
       const result = h('div', {});
       const run = h('button', { class: 'danger', onclick: act(async () => {
         let param = '';
@@ -605,14 +640,24 @@ function commandView(ctx: EcuCtx, command: Command): View {
           param = encodeParam(typed.value, type.value as ParamType, plan.size);
         }
         const reqs = session.preview(plan, param);
+        const before = changed.length ? await readBefore(session, changed, localTime()) : null;
+        const unread = before?.rows.filter((r) => !r.text).length ?? 0;
         const ok = await dialog(
           test ? 'Запустити тест?' : 'Виконати команду?',
-          [h('p', {}, command.label), brief() ?? full(),
+          [h('p', {}, command.label), ...conditions(),
+            isReset ? h('div', { class: 'warn' }, 'Скинуті навчені значення назад не записати: блок навчається наново. Теперішні збережуться на цьому екрані для порівняння.') : null,
+            before ? h('div', { class: 'list' }, ...before.rows.map((r) => h('div', { class: 'item' }, h('span', { class: 'grow small' }, r.label), h('span', { class: 'value' }, r.text || 'не прочитано')))) : null,
+            unread ? h('div', { class: 'warn' }, `Не прочитано значень: ${unread}. Їх не буде з чим порівняти.`) : null,
             h('p', { class: 'muted small' }, 'Буде надіслано:'), h('pre', {}, reqs.join('\n'))],
           [{ label: 'Скасувати' }, { label: 'Виконати', danger: true }],
         );
         if (ok !== 1 || !(await boardArmFor(reqs))) return;
         log(`# команда ${command.codeMR} ${command.label}`);
+        if (before) {
+          keepBefore(ctx.ecu.name, command.name, before);
+          log(`було: ${before.rows.map((r) => `${r.code}=${r.text || '?'}`).join(', ')} · ${Object.entries(before.raw).map(([q, a]) => `${q}:${a}`).join(' ')}`);
+          showBefore(before);
+        }
         const live = h('pre', {}, reqs[0]);
         result.replaceChildren(h('h3', {}, 'Виконується…'), live);
         let res: CommandResult;
@@ -625,15 +670,25 @@ function commandView(ctx: EcuCtx, command: Command): View {
           throw e;
         }
         result.replaceChildren(
-          h('h3', {}, res.ok ? 'Виконано' : 'Не виконано'),
+          h('h3', {}, res.running ? 'Блок ще виконує тест, результату не дочекались' : res.ok ? 'Виконано' : 'Не виконано'),
           ...res.steps.map((s) =>
-            h('div', { class: res.ok ? 'ok' : 'error' },
+            h('div', { class: res.ok ? 'ok' : res.running ? 'warn' : 'error' },
               h('pre', {}, `${s.request}\n→ ${s.response || 'немає відповіді'}`),
-              negativeText(s.response) ? `Блок відмовив, ${negativeText(s.response)}` : s.status || (s.response ? null : 'Блок не відповів. Перевірте, чи ввімкнено запалювання.'))),
+              negativeText(s.response) ? `Блок відмовив, ${negativeText(s.response)}` : s.status || (s.response ? null : isReset ? 'Блок не відповів: після скидання він міг перезапуститись. Звірте значення нижче.' : 'Блок не відповів. Перевірте, чи ввімкнено запалювання.'))),
         );
         for (const s of res.steps) log(`${s.request} -> ${s.response || 'немає відповіді'} ${s.status} ${negativeText(s.response)}`);
+        if (before) {
+          // The block may be starting again after a reset: a few tries, then what there is.
+          let now = await readBefore(session, changed, localTime());
+          for (let i = 0; i < 5 && now.rows.every((r) => !r.text); i++) {
+            await sleep(1000);
+            now = await readBefore(session, changed, localTime());
+          }
+          showBefore(before, now);
+          log(`стало: ${now.rows.map((r) => `${r.code}=${r.text || '?'}`).join(', ')}`);
+        }
       }) }, 'Виконати');
-      root.append(h('div', { class: 'row' }, run), ...[armRow([{ el: run }])].filter((x) => x !== null), result, h('p', { class: 'muted small' }, plan.services.map((s) => s.request + (s.params ? ' + параметр' : '')).join(' · ')));
+      root.append(h('div', { class: 'row' }, run), ...[armRow([{ el: run }])].filter((x) => x !== null), result, kept, h('p', { class: 'muted small' }, plan.services.map((s) => s.request + (s.params ? ' + параметр' : '')).join(' · ')));
       return () => cleanup?.();
     },
   };

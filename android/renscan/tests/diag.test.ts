@@ -138,7 +138,7 @@ describe('EcuSession', () => {
     const s = new EcuSession(def, new DemoLink({ '14FF00': '54FF00' }));
     const plan = await s.planCommand(def.commands[def.eraseCommand]);
     expect(plan).toMatchObject({ needsTyped: false, services: [{ id: '3', request: '14FF00', params: 0 }] });
-    expect(await s.execCommand(plan, '')).toEqual({ ok: true, steps: [{ request: '14FF00', response: '54FF00', status: '' }] });
+    expect(await s.execCommand(plan, '')).toEqual({ ok: true, running: false, steps: [{ request: '14FF00', response: '54FF00', status: '' }] });
     const refused = new EcuSession(def, new DemoLink({ '14FF00': '7F1422' }));
     expect((await refused.execCommand(await refused.planCommand(def.commands.R1), '')).ok).toBe(false);
   });
@@ -172,7 +172,7 @@ describe('EcuSession', () => {
     link.request = async (r) => answers[r]?.shift() ?? '';
     const s = new EcuSession(def, link);
     const res = await s.execCommand(await s.planCommand(def.commands.R4), '');
-    expect(res).toEqual({ ok: true, steps: [{ request: '3101', response: '710302', status: 'DONE' }] });
+    expect(res).toEqual({ ok: true, running: false, steps: [{ request: '3101', response: '710302', status: 'DONE' }] });
     expect(answers['3103']).toEqual([]);
   });
 
@@ -192,6 +192,16 @@ describe('EcuSession', () => {
     expect((await run('')).ok).toBe(false);
     expect((await run('710304')).ok).toBe(false);
     expect((await run('710302')).ok).toBe(true);
+  });
+
+  it('an ECU still at it after 100 questions is "still running", not refused', async () => {
+    const link = new DemoLink();
+    (link as { demo: boolean }).demo = false;
+    let asked = 0;
+    link.request = async (r) => (r === '3101' ? '710101' : (asked++, '710301'));
+    const s = new EcuSession(def, link);
+    expect(await s.execCommand(await s.planCommand(def.commands.R4), '')).toMatchObject({ ok: false, running: true });
+    expect(asked).toBe(100);
   });
 
   it('refuses scenarios', async () => {

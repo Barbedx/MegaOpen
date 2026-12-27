@@ -71,7 +71,8 @@ pre { margin: 4px 0; white-space: pre-wrap; word-break: break-all; font: 12.5px/
 }
 .tx { color: #6cf; } .rx { color: #9e9; } .info { color: #999; } .err { color: #f77; }
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
-.sheet { background: var(--card); border-radius: 14px 14px 0 0; padding: 14px 14px calc(env(safe-area-inset-bottom) + 14px); width: 100%; max-width: 560px; max-height: 85%; overflow: auto; }
+.sheet { background: var(--card); border-radius: 14px 14px 0 0; padding: 14px 14px calc(env(safe-area-inset-bottom) + 14px); width: 100%; max-width: 560px; max-height: 85%; display: flex; flex-direction: column; }
+.sheet-body { overflow: auto; min-height: 0; }
 .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%); background: var(--field); border: 1px solid var(--edge); border-radius: 10px; padding: 10px 14px; z-index: 20; max-width: 90%; }
 .toast.bad { background: #4a1c1c; border-color: #8a3a3a; }
 /* Inside a host app on a car's screen (body.host): its colours come as variables, the sizes are a driver's. */

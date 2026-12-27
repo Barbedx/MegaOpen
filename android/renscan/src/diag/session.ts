@@ -91,6 +91,8 @@ export interface CommandPlan {
 
 export interface CommandResult {
   ok: boolean;
+  /** The ECU was still at it when the asking ended: neither done nor refused. */
+  running: boolean;
   steps: { request: string; response: string; status: string }[];
 }
 
@@ -212,7 +214,7 @@ export class EcuSession {
     cache = false,
     statuses: Record<string, string> = {},
     onReply?: (req: string, rsp: string, status: string) => void,
-  ): Promise<{ response: string; status: string; last: string; done: boolean }> {
+  ): Promise<{ response: string; status: string; last: string; done: boolean; running: boolean }> {
     let cmd = service.startReq;
     if (service.params.length > 0) {
       if (service.params[0].type === 'DTC') param = this.curDtc;
@@ -231,13 +233,13 @@ export class EcuSession {
     const end = (last: string) => {
       const r = service.responses[last];
       const done = isPositive(service.startReq, last) && (r ? r.status === '' || r.status === '2' : service.startRepeat.length === 0);
-      return { response: first, status, last, done };
+      return { response: first, status, last, done, running: false };
     };
 
     const first = await this.link.request(cmd, { cache, delayMs: delay(service.startNextDelay) });
     if (service.simpleRsp && first.startsWith(service.simpleRsp)) {
       onReply?.(cmd, first, status);
-      return { response: first, status, last: first, done: true };
+      return { response: first, status, last: first, done: true, running: false };
     }
     note(cmd, first);
     if (!first || !service.startRepeat.some((p) => first.startsWith(p)) || !service.repeatReq) {
@@ -249,8 +251,8 @@ export class EcuSession {
       note(service.repeatReq, rsp);
       if (!rsp || !service.repeatRepeat.some((p) => rsp.startsWith(p))) return end(rsp);
     }
-    // pyren gives up after 100 repeats as well
-    return end(rsp);
+    // pyren gives up after 100 repeats as well: the ECU still says "in progress"
+    return { ...end(rsp), running: true };
   }
 
   /** A mnemonic without its own service is read by the "12 <DTC>" service of the current fault. */
@@ -588,6 +590,7 @@ export class EcuSession {
     if (plan.services.length === 0) throw new Error('у команди немає запитів');
     const steps: CommandResult['steps'] = [];
     let ok = true;
+    let running = false;
     await this.link.slow(async () => {
       for (const ps of plan.services) {
         const s = this.def.services[ps.id];
@@ -598,11 +601,12 @@ export class EcuSession {
         }
         const r = await this.execService(s, ps.params === 1 ? param : '', false, plan.command.statuses, onReply);
         steps.push({ request: ps.params === 1 ? s.startReq + param : s.startReq, response: r.last, status: r.status });
+        if (r.running) running = true;
         if (!r.done && !(this.link.demo && !r.response)) ok = false;
       }
     });
     this.link.clearCache();
-    return { ok, steps };
+    return { ok, running, steps };
   }
 
   /** Every read request of the ECU with its answer, as pyren's dump: "request:response" lines. */

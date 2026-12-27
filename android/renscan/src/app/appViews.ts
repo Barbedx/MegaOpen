@@ -4,6 +4,7 @@ import type { VehicleModel, VehicleRef } from '../db/types';
 import { browserXml } from '../db/xml';
 import { readCounts } from '../diag/counts';
 import { FAMILY_TEXT } from '../diag/families';
+import { outOfReach } from '../diag/reach';
 import { deleteCar, demoCar, loadCars, saveCar, scanCar, type Car } from '../diag/scan';
 import { EcuSession, type CodeInfo } from '../diag/session';
 import {
@@ -193,6 +194,20 @@ async function recountFaults(car: Car, onEcu: (doc: string) => void): Promise<vo
   });
 }
 
+/** What of the model the board cannot do, in words: blocks out of its reach, services it never lets out. */
+async function notReached(car: Car, t: Record<string, string>): Promise<HTMLElement | null> {
+  const { pack, index } = needDb();
+  if (!car.file || !pack.has(`veh/${car.file}`)) return null;
+  const model = await pack.json<VehicleModel>(`veh/${car.file}`);
+  const { address, kline } = outOfReach(model, index);
+  const names = (idfs: string[]) => idfs.map((i) => t[FAMILY_TEXT[i] ?? ''] ?? `сімейство ${i}`).join(', ') || 'немає';
+  return h('details', { class: 'muted small' },
+    h('summary', {}, 'Чого не вміє плата MegaOpen'),
+    h('p', {}, `Блоки на K-line: до цієї лінії плату не під'єднано, прошивка тут не допоможе. Це ${names(kline)}.`),
+    h('p', {}, `Блоки на CAN з адресою, якої плата не знає: ${names(address)}. Потрібна нова прошивка плати.`),
+    h('p', {}, 'Перепрошивка блоків і їх програмувальні сесії, доступ до пам\'яті на запис, скидання 11 40: прошивка плати 2.0.15 їх не пропускає. Решту команд плата пропускає після «Дозволити», на стоянці.'));
+}
+
 function carView(id: string): View {
   return {
     title: 'Блоки авто',
@@ -253,6 +268,8 @@ function carView(id: string): View {
           }) }, 'Видалити')),
         h('p', { class: 'muted small' }, 'Щоб знайти блоки заново, проскануй авто ще раз з головного екрана.'),
       );
+      const not = await notReached(car, t);
+      if (not) root.append(not);
     },
   };
 }

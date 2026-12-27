@@ -64,6 +64,18 @@ export class BoardRefused extends Error {
 export const ARMED_SERVICES = ['14', '04', '2E', '3B', '30', '2F', '31', '32', '33', '27', '11', '08', '23'];
 export const needsArm = (req: string) => ARMED_SERVICES.includes(req.replace(/\s/g, '').slice(0, 2).toUpperCase());
 
+/** The blocks the board reaches (src/diag/ObdGate.cpp, PAIRS): a request to any other address is refused. */
+export const BOARD_TX = ['740', '742', '743', '744', '745', '74B', '74D', '751', '752', '755', '7E0', '7E1', '7E2'];
+
+/** What the board never lets out, armed or not (ObdGate.cpp, tierOf: Never): only a new board image could. */
+export function boardNever(req: string): boolean {
+  const r = req.replace(/\s/g, '').toUpperCase();
+  const s = r.slice(0, 2);
+  if (s === '10') return !['C0', '81', '01', '03'].includes(r.slice(2, 4));
+  if (s === '11') return r.length < 4 || r.slice(2, 4) === '40';
+  return !ARMED_SERVICES.includes(s) && !['01', '02', '03', '05', '06', '07', '09', '0A', '12', '17', '18', '19', '1A', '21', '22', '3E'].includes(s);
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const hexOnly = (s: string) => /^[0-9A-F]+$/.test(s);
 const DEFAULT_TIMEOUT = 1000;
@@ -75,6 +87,8 @@ export class BoardLink implements DiagLink {
   private target: { tx: string; rx: string } | null = null;
   private session = '';
   private last = 0;
+  /** The block was reset (11 xx): its session is gone, it is asked for again before anything else. */
+  private reopen = false;
   private nextDelay = 0;
   private timeoutMs = DEFAULT_TIMEOUT;
   private cache = new Map<string, string>();
@@ -119,6 +133,7 @@ export class BoardLink implements DiagLink {
     if (this.target?.tx === tx) return;
     this.target = { tx, rx: t.rx.toUpperCase() };
     this.session = '';
+    this.reopen = false;
     this.last = 0;
     this.nextDelay = 0;
     this.cache.clear();
@@ -188,9 +203,9 @@ export class BoardLink implements DiagLink {
 
     const wait = this.last + this.nextDelay - performance.now();
     if (wait > 0) await sleep(wait);
-    // Keep the session alive after a silence (pyren: 4 s).
-    if (this.session && req !== this.session && this.last && performance.now() - this.last > 4000) {
-      await this.exchange(this.session);
+    // Keep the session alive after a silence (pyren: 4 s), and open it again after a reset.
+    if (this.session && req !== this.session && this.last && (this.reopen || performance.now() - this.last > 4000)) {
+      if ((await this.exchange(this.session)).startsWith('50')) this.reopen = false;
     }
 
     const isRead = READ_SERVICES.includes(req.slice(0, 2));
@@ -216,6 +231,7 @@ export class BoardLink implements DiagLink {
       }
       break;
     }
+    if (req.startsWith('11') && !rsp.startsWith('7F')) this.reopen = true;
     this.nextDelay = opts.delayMs ?? 0;
     if (rsp.startsWith('7F') && ['11', '12'].includes(rsp.slice(4, 6)) && isRead) this.unsupported.set(req, rsp);
     if (cacheable && rsp && !rsp.startsWith('7F')) this.cache.set(req, rsp);

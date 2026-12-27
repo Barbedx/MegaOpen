@@ -89,11 +89,11 @@ class RenScanHostTest {
     }
 
     /**
-     * The tab reads, clears faults and runs the actuator tests, nothing else. The page lists no
-     * reset, configuration or VIN write while the app answers false to the first; what the page
+     * The tab reads, clears faults, runs the actuator tests and the engine's resets. The page lists no
+     * other reset, configuration or VIN write while the app answers false to the first; what the page
      * does with the answer is android/renscan/tests/offer.test.ts.
      */
-    @Test fun onlyActuatorTestsAreOfferedInTheTab() {
+    @Test fun actuatorTestsAndTheEnginesResetsAreOfferedInTheTab() {
         assertFalse(RenScanHost.COMMANDS)
         assertTrue(RenScanHost.ACTUATORS)
     }
