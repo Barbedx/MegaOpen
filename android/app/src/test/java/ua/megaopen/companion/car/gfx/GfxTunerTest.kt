@@ -137,6 +137,24 @@ class GfxTunerTest {
         }
     }
 
+    /** Navigation has the CPU: the frames come late, though the GPU is quick with each. */
+    @Test fun lateFramesOfABusyCpuAreNoReasonToTryBetter() {
+        for (start in listOf(mid, mid + 4)) {
+            val of = GfxTuner(presets, scenes).apply { update(auto) }.maxLevel
+            val t = GfxTuner(presets, scenes) { Learned.At(start, of, false) }.apply { update(auto) }
+            var now = 0L
+            repeat(6000) {                         // ten minutes at 10 fps, 8 ms on the GPU
+                now += 100
+                t.pace(now, true)
+                if (t.frame(now, 8f)) t.update(auto)
+                assertEquals("at $now ms", start, t.level)
+            }
+            // the CPU free again: the way up is open
+            repeat(4000) { now += 33; t.pace(now, false); if (t.frame(now, 8f)) t.update(auto) }
+            assertTrue("level ${t.level}", t.level < start)
+        }
+    }
+
     /** The debug load switched on in a view that kept its pace: no pace is told under it, so the old one must go. */
     @Test fun aLoadPutOnMidwayIsSeen() {
         val t = GfxTuner(presets, scenes).apply { update(auto) }

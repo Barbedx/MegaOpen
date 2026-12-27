@@ -110,13 +110,15 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes, private val l
     val late: String get() = "${pace.late}/${pace.size}"
 
     /**
-     * What the governor is told: [ms] when frames come late. While they come in time nothing is
+     * What the governor is told: [ms] when frames come late, but never as room for more: a busy CPU makes
+     * them late with a quick GPU. With no pace told, [ms] alone. While they come in time nothing is
      * over, whatever [ms] says; and below «Середня» the notch above is worth a try, for a time that holds
      * the pipeline's wait would never allow one. A try that fails is a swing: three, and the level stays.
      * A few frames now and then (a still scene that wakes) are no reason to try.
      */
     private fun told(ms: Float): Float = when {
-        !pace.kept -> ms
+        pace.size == 0 -> ms
+        !pace.kept -> maxOf(ms, params.budgetMs)
         governor.level > way.mid && pace.size >= FrameWindow.MIN_FRAMES -> 0f
         else -> minOf(ms, params.budgetMs)
     }
