@@ -78,8 +78,7 @@ map; this file is the "where do I look" index for a session in the car.
   old key in the same step: nothing is kept "for later". `tools/check_rules.py`
   fails on a key Config reads but never writes.
 - **No compatibility shims (owner, 2026-12-12).** A breaking change is OK:
-  the app talks to boards of its own release line only (1.12.x now), the page
-  to its own firmware, a file format moves by one migration step and the old
+  the app talks to boards of its own release line only (2.x now), a file format moves by one migration step and the old
   reader goes. Do not add "if the board is older / the field is missing, do it
   the old way" paths; a shim is a rare exception the owner asks for by name.
   Stored settings still move only through `src/cfg/Migrations.*` (that is a
@@ -105,8 +104,8 @@ map; this file is the "where do I look" index for a session in the car.
   board dead, say so in one line and ask for that. Log
   `C:\ProgramData\mo-usb-heal\log.txt`; scripts `tools/bench/usb-heal.ps1`,
   installed by `tools/bench/install-usb-heal.ps1`.
-- **Opening the USB serial port can reset the board.** Prefer the web log
-  (`/api/logs`) over the COM port.
+- **Opening the USB serial port can reset the board.** Prefer the log
+  ring (`/api/logs` over the USB link) over the COM port.
 - **Board vanished from USB / «Device Descriptor Request Failed» / error 43:**
   `schtasks /run /tn MO-UsbHeal`, wait 5 s, read
   `C:\ProgramData\mo-usb-heal\log.txt` (`tools/bench/README.md`). No admin needed.
@@ -142,7 +141,8 @@ gone from the board.
 2. `GET /api/status` — build hash, boot number (`boots`), uptime, heap;
    `usb` — the link in three layers (bus `sof`, `addressed`, `mounted`, the app).
 3. `GET /api/logs?since=0` — live log ring (RAM; no flash log since 2.0).
-4. Periodic lines every 10 s tell the story without a debugger:
+4. Periodic lines tell the story without a debugger (every 60 s by default,
+   the setting `logStatus`: 10 / 60 / 300 s; every 10 s for a tag at DBG):
 
 | tag | what |
 | --- | --- |
@@ -153,7 +153,7 @@ gone from the board.
 | `[hu]` | head-unit UART: acks, replies, desync, drops |
 | `[car]`, `[can2]` | car CAN (MCP2518FD, fixed 500k): fps, overflows, normal mode |
 | `[ui]`, `[media]` | glass policy, now-playing source |
-| `[ota]` | trial / CONFIRMED / rolling back |
+| `[ota]` | the recovery image only: the transfer, the upload page, refusals (the main image never writes itself) |
 | `[usb]` | USB link: host SOFs / addressed / configured (link up), bus reset, suspend; the app's frames |
 | `[usbbus]` | the bus counters; `flashWaits` flash writes that waited for a quiet link, `forced` those whose limit ran out, `waitMax` (`src/utils/FlashGate.h`) |
 | `[link]` | Companion: HELLO, gone, `app via usb` or `none` |
@@ -163,8 +163,8 @@ gone from the board.
 | `[rule]` | rules (docs/design/rules.md): each fire, popups shown/dropped, the gestures on the keys task |
 | `[mem]`, `[win]`, `[task]`, `[stall]` | heap, stacks, task ages, loop gaps (`W [stk] low` when a stack runs short) |
 
-Raise the log level for one session through `/api/settings` `{"logLevel":"DBG"}`
-(volatile; reboot returns to INF). `TRC` shows panel frames and slows the loop.
+Raise the log level through `/api/settings` `{"logLevel":"DBG"}` or the panel
+menu (Service): it is saved and survives a reboot, so set it back to `INF`. `TRC` shows panel frames and slows the loop.
 
 ## Symptom → where to look
 
@@ -176,16 +176,16 @@ Raise the log level for one session through `/api/settings` `{"logLevel":"DBG"}`
 | wrong text / layout on glass | `[ui]`, `[media]` | `src/app/UiTask.*`, `src/display/PanelOps.*`, `MediaScreen.*`, `MediaPane.*`, `GlassGate.h` |
 | panel menu (hold right knob) | — | `src/app/PanelMenu.*`, `src/ui/MenuEngine.*`, `MenuInput.*` |
 | car screen (3 signals) | — | `src/ui/SignalText.*`, `src/app/UiTask.*` |
-| encoders / LED rings | health `knobs`, `lights`; `/api/knobs` | `src/knobs/*`, `src/input/*` |
+| encoders / LED rings | health `knobs`, `lights` | `src/knobs/*`, `src/input/*` |
 | head unit shows nothing / wrong | health `hu`; `/api/canbox/last?in=1`; `/api/messages` | `src/app/HuTask.*`, `src/app/HuLink.*`, `src/proto/canbox/Rav4Emitter.*`, `src/sinks/CanboxUartSink.*`; `docs/raise-protocol.md`, `docs/hu-decoder.md` |
 | track title from HU | `[media]` | `src/media/HuMediaSource.*`, `MediaRouter.*` |
-| track / cover from the head unit's apps | health `app`, `media`; `/api/media` | `src/media/AppMediaSource.*`, routes `/api/app/media`, `/api/app/art`; Companion `android/`; `docs/design/companion-media.md` |
+| track / cover from the head unit's apps | health `app`, `media` | `src/media/AppMediaSource.*`, routes `/api/app/media`, `/api/app/art`; Companion `android/`; `docs/design/companion-media.md` |
 | Companion does not connect (USB) | health `app`; `/api/status` `usb`; `[link]`, `[usb]` | `src/link/AppLink.*`, `LinkSession.*`, `UsbPipe.*`; `docs/design/usb-link.md` |
 | app has no CAN / log backlog, live CAN missing, last words empty, no coredump | `/api/rings`, `[rings]`, HELLO_ACK `rings`/`lw`; `/api/coredump` | `src/app/Rings.*` (the edge), `src/rings/*` (pure), `src/link/MoData.*`, `LinkSession.cpp` (protocol 3 types); `docs/design/mo-protocol-2.0.md` §7-8, `megaopen-2.0.md` §13 |
 | blackbox: an event not kept, a slot not pulled / not erased, «Save CAN» does nothing | `[bb]` (heartbeat), `[bb] slot N:` lines (event, dumped, taken, erased, power-cut dump), BB_LIST over the link | `src/app/Blackbox.*` (the edge, the `bb` task), `src/rings/Blackbox.*` (pure: header, slot states), `LinkSession.cpp` (BB_*), CarDiag (`blackbox()`, the engine events), `MenuEngine` «Save CAN»; `docs/design/mo-protocol-2.0.md` §9, `megaopen-2.0.md` §14 6a |
-| car value wrong / missing | «Мапа» page `#map` (`/api/map?live=1`), `[car]`, `[can2]` | `src/vehicle/decode_defaults.inc` (factory rows), `CanDecode.*`, `Signals.*`, `Derived.*` (gear, consumption, range); ids in `docs/megane-can-ids.md`, `docs/signal-glossary.md`; car checklist `docs/car-test-can-signals.md` |
+| car value wrong / missing | `/api/map?live=1`, `[car]`, `[can2]` | `src/vehicle/decode_defaults.inc` (factory rows), `CanDecode.*`, `Signals.*`, `Derived.*` (gear, consumption, range); ids in `docs/megane-can-ids.md`, `docs/signal-glossary.md`; car checklist `docs/car-test-can-signals.md` |
 | new signal not shown | the decode rows are built into the image since 2.0 (no car file): a new factory row is live after a rebuild and flash | `src/vehicle/decode_defaults.inc`, `src/cfg/CarDefaults.h` |
-| tyre warning (the app's), wheel speeds missing | the app reads `wheel_*` from `/api/map?live=1` | the check is Companion's `android/.../car/ItpmsAuto.kt` (run by `CompanionService`); the board only decodes `0x284`/`0x285` (`decode_defaults.inc`, `SIG_WHEEL_*`) |
+| tyre warning (the app's), wheel speeds missing | the app reads `wheel_*` from `/api/map?live=1` | the check is Companion's `android/.../itpms/ItpmsAuto.kt` (run by `CompanionService`); the board only decodes `0x284`/`0x285` (`decode_defaults.inc`, `SIG_WHEEL_*`) |
 | a rule does not fire / popup spam | `[rule]` | `src/vehicle/Rules.*` (engine; the built-in rules, `CarDefaults.h`), `src/app/CarRules.cpp` (popups, fire; the car task runs it, `CarTask.cpp`), `src/app/RuleActions.cpp` |
 | car CAN silent | `[can2]` `live`, `fps`, `bps=500000` | `src/bus/Mcp2518Source.*` (fixed 500k, listen-only; normal mode through `TxGate.h`), `src/app/CarTask.*` |
 | CAN silent on the bench (DUT against the benchsim emulator: no frames, `nobody ACKs`, TEC climbing) | run the wire probe first: `tools/canprobe/drive.py` (verdicts: ok / inverted signal / no edges; ids 5D1/5D2/5E1/5E2 say which port faces which) | `tools/canprobe/README.md`, `src/canprobe/*` (`env:t2can_canprobe`), the emulator's `wire` commands (`docs/design/benchsim.md`) |
@@ -218,8 +218,8 @@ PlatformIO may not be on PATH: `~/.platformio/penv/Scripts/pio.exe`.
 
 ## Library
 
-AffaDisplay (`github.com/Barbedx/AffaDisplay`, pinned by release tag, e.g.
-`#v1.0.0`, in `platformio.ini`) owns the AFFA protocol and the panel's CAN link
+AffaDisplay (`github.com/Barbedx/AffaDisplay`, pinned by release tag in
+`platformio.ini`) owns the AFFA protocol and the panel's CAN link
 (`affa::TwaiLink`, TX gate, bus-off recovery). Library bugs are fixed there and
 released as a new tag; MegaOpen then bumps the pin. Never patch
 `.pio/libdeps`. Its known gaps are in its `CHANGELOG.md`.
@@ -242,10 +242,11 @@ screen).
 
 ## Releases
 
-Tag `vX.Y.Z-rcN` → CI publishes a prerelease (OTA `.bin`, `-factory.bin` for
-the first USB flash, `SHA256SUMS`). The rc's OTA asset is verified on a real
-board (`[ota] CONFIRMED`), then `vX.Y.Z` on the same commit republishes those
-exact files as latest. The tag must match `MEGAOPEN_VERSION` in `src/Version.h`.
+Since 2.0 a release goes straight to Latest (`vX.Y.Z`): built locally, updated
+on the bench board from the app over USB (the new `fw` in HELLO, a clean `[hb]`),
+published only after the owner's yes. The workflow on that tag only checks the
+release is there with its `SHA256SUMS`. A `vX.Y.Z-rcN` tag still makes CI build a
+pre-release, and `vX.Y.Z` on the same commit republishes those exact files. The tag must match `MEGAOPEN_VERSION` in `src/Version.h`.
 Full procedure and rules: `docs/RELEASING.md`.
 
 ## Docs
