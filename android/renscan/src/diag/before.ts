@@ -23,6 +23,8 @@ export interface Before {
   own: number;
   /** Each request with the block's whole answer. */
   raw: Record<string, string>;
+  /** Requests the app does not make: their answers hold the key's secrets. */
+  secret?: string[];
 }
 
 /** What to read before a command and after it. Nothing in it: the base does not say where to look. */
@@ -65,20 +67,35 @@ export function changedBy(def: EcuDef, command: string): DataRef[] {
   );
 }
 
-/** The requests that read what `command` writes; [] for a command that writes nothing by identifier. */
-export function pagesOf(def: EcuDef, command: string): string[] {
-  const c = def.commands[command];
-  if (!c) return [];
-  const ids = new Set(requestsOfCommand(def, c).map(writeId).filter((x) => x !== ''));
-  if (ids.size === 0) return [];
-  const known = new Set(Object.values(def.services).filter((s) => s.params.length === 0).map((s) => s.startReq.toUpperCase()));
-  const out = new Set([...ids].map(readOf).filter((r) => known.has(r)));
+const writeIds = (def: EcuDef, c: Command): string[] => [...new Set(requestsOfCommand(def, c).map(writeId).filter((x) => x !== ''))];
+
+/** The requests by which the base reads what a write of `id` (`3B0D`) changes; [] it reads none of it. */
+export function readersOf(def: EcuDef, id: string): string[] {
+  const read = readOf(id);
+  const known = def.dataIds[id.startsWith('2E') ? id.slice(2) : ''] !== undefined || Object.values(def.services).some((s) => s.params.length === 0 && s.startReq.toUpperCase() === read);
+  const out = new Set(known ? [read] : []);
   for (const o of Object.values(def.commands)) {
-    const theirs = new Set(requestsOfCommand(def, o).map(writeId).filter((x) => x !== ''));
-    if (theirs.size !== 1 || !ids.has([...theirs][0])) continue;
+    const theirs = writeIds(def, o);
+    if (theirs.length !== 1 || theirs[0] !== id) continue;
     for (const r of requestsFor(def, o.datarefs)) out.add(r.toUpperCase());
   }
   return [...out];
+}
+
+/** The requests that read what `command` writes; [] for a command that writes nothing by identifier. */
+export function pagesOf(def: EcuDef, command: string): string[] {
+  const c = def.commands[command];
+  return c ? [...new Set(writeIds(def, c).flatMap((id) => readersOf(def, id)))] : [];
+}
+
+/** The records `c` writes and the base has no way to read: the copy would lack them. [] it reads them all. */
+export const blind = (def: EcuDef, c: Command): string[] => writeIds(def, c).filter((id) => readersOf(def, id).length === 0);
+
+/** Why the command is closed whatever the block answers, in words; '' it is not. */
+export function closed(def: EcuDef, c: Command): string {
+  if (hollow(def, c)) return `Запис закрито: у базі він без значень, у блок пішли б нулі (${requestsOfCommand(def, c).join(', ')}).`;
+  const no = blind(def, c);
+  return no.length ? `Запис закрито: база не вміє прочитати, що зараз у ${no.map((id) => `${id.slice(0, 2)} ${id.slice(2)}`).join(', ')}. Старих значень було б не зберегти й не повернути.` : '';
 }
 
 export function touched(def: EcuDef, command: string): Touched {
@@ -106,6 +123,7 @@ export async function readBefore(session: EcuSession, t: Touched, at: string): P
   const { def } = session;
   const hex = await session.read(t.refs, { fresh: true });
   const raw: Record<string, string> = {};
+  const secret: string[] = [];
   for (const req of new Set([...requestsFor(def, t.refs).map((r) => r.toUpperCase()), ...t.pages])) {
     try {
       const rsp = await session.link.request(req); // from the link's cache, when just read
@@ -113,13 +131,14 @@ export async function readBefore(session: EcuSession, t: Touched, at: string): P
     } catch (e) {
       // The app never lets the key's secrets out: that answer is not kept, the rest is.
       if (!(e instanceof BoardRefused && e.code === 'key_secret')) throw e;
+      secret.push(req);
     }
   }
   const rows = t.refs.map((ref) => {
     const r = readDataRef(def, ref, { hex });
     return { code: codeOf(def, ref), label: r?.label || ref.name, text: r?.ok ? `${r.text} ${r.unit}`.trim() : '' };
   });
-  return { at, rows, own: t.own, raw };
+  return { at, rows, own: t.own, raw, ...(secret.length ? { secret } : {}) };
 }
 
 const plain = (s: string): string => s.toUpperCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -142,22 +161,21 @@ export interface Verdict {
 export function verify(c: Pick<Command, 'inputs'>, sent: string[], input: string, before: Before, now: Before): Verdict {
   const changed = now.rows.filter((r, i) => r.text !== before.rows[i]?.text).length;
   const say = (st: Verdict['st']): Verdict => ({ st, changed });
+  if (Object.keys(now.raw).length === 0) return say('unknown');
   if (input) {
     const got = currentInput(c, now);
     if (got) return say(got === input ? 'same' : 'differs');
   }
   // A record written whole is read whole; only its own reading request says anything of it.
   const writes = sent.filter((r) => writeId(r) !== '');
-  if (writes.length === 1) {
-    const id = writeId(writes[0]);
-    const data = writes[0].slice(id.length);
+  const each = writes.map((w): Verdict['st'] => {
+    const id = writeId(w);
     const rsp = now.raw[readOf(id)];
-    if (data && rsp) {
-      if (rsp.slice(id.length).startsWith(data)) return say('same');
-      if (id.startsWith('2E') || id === '3B81') return say('differs');
-    }
-  }
-  return say('unknown');
+    if (w.length === id.length || !rsp || writes.filter((x) => writeId(x) === id).length > 1) return 'unknown';
+    if (rsp.slice(id.length).startsWith(w.slice(id.length))) return 'same';
+    return id.startsWith('2E') || id === '3B81' || rsp.length === w.length ? 'differs' : 'unknown';
+  });
+  return say(each.includes('differs') ? 'differs' : each.length > 0 && each.every((x) => x === 'same') ? 'same' : 'unknown');
 }
 
 // --- a write never carries what was not read -----------------------------------------------------------
@@ -165,13 +183,8 @@ export function verify(c: Pick<Command, 'inputs'>, sent: string[], input: string
 const ownOf = (def: EcuDef, c: Command, read: string) =>
   c.datarefs.flatMap((r) => itemOf(def, r)?.mnemos ?? []).map((m) => def.mnemonics[m]).filter((m) => m !== undefined && m.request.toUpperCase() === read);
 
-/** Does the command put data into a record (not an order without data, not a test)? */
-export const replaces = (def: EcuDef, c: Command): boolean =>
-  c.serviceIds.some((id) => {
-    const s = def.services[id];
-    const w = writeId(s?.startReq ?? '');
-    return w !== '' && (s.params.length > 0 || s.startReq.length > w.length);
-  });
+/** Does the command write a record (not a test, not a reset)? */
+export const replaces = (def: EcuDef, c: Command): boolean => writeIds(def, c).length > 0;
 
 /**
  * The base's write without its values: a record it can read, and zeros where they belong (10014 VP002, 10099 VP031:
@@ -184,11 +197,37 @@ export const hollow = (def: EcuDef, c: Command): boolean =>
     return w !== '' && s.params.length === 0 && /(00){4,}$/.test(s.startReq.slice(w.length)) && Object.values(def.mnemonics).some((m) => m.request.toUpperCase() === readOf(w));
   });
 
-/** The reads of what the command changes that the block did not answer; [] all is read, or the base has no read. */
-export function unread(def: EcuDef, t: Touched, b: Before): string[] {
-  const own = [...new Set(requestsFor(def, t.refs.slice(0, t.own)).map((r) => r.toUpperCase()))].filter((r) => !b.raw[r]);
-  if (own.length || t.own) return own;
-  return Object.keys(b.raw).length ? [] : t.pages;
+/** The reads of what the command changes that the block did not answer: the copy is whole only when there is none. */
+export const unread = (def: EcuDef, t: Touched, b: Before): string[] =>
+  [...new Set([...requestsFor(def, t.refs.slice(0, t.own)).map((r) => r.toUpperCase()), ...t.pages])].filter((r) => !b.raw[r]);
+
+/**
+ * How many bytes the command's typed value has, when the base does not say: what is left of the block's record of the
+ * same identifier, or the only value the command shows. 0: neither tells.
+ */
+export function typedSize(def: EcuDef, c: Command, b: Before | null): number {
+  const s = c.serviceIds.map((id) => def.services[id]).find((x) => x?.params.length === 1);
+  const w = writeId(s?.startReq ?? '');
+  if (!s || !w) return 0;
+  const fixed = s.startReq.length - w.length;
+  const own = [...new Set(c.datarefs.flatMap((r) => itemOf(def, r)?.mnemos ?? []))].map((m) => def.mnemonics[m]).filter((m) => m !== undefined);
+  const record = (b?.raw[readOf(w)] ?? '').length - w.length;
+  if (fixed === 0 && record > 0) return record / 2;
+  return own.length === 1 ? Math.ceil(own[0].bits / 8) : 0;
+}
+
+/**
+ * The requests that put the block back as `first` had it, instead of `reqs`: a record as long as its write goes back
+ * whole. null: the two are not of one length, or one record is written piece by piece.
+ */
+export function restore(reqs: string[], first: Before): string[] | null {
+  const ids = reqs.map(writeId);
+  const out = reqs.map((req, i) => {
+    if (!ids[i]) return req;
+    const rsp = first.raw[readOf(ids[i])] ?? '';
+    return ids.filter((x) => x === ids[i]).length === 1 && rsp.length === req.length && req.length > ids[i].length ? ids[i] + rsp.slice(ids[i].length) : null;
+  });
+  return out.every((x) => x !== null) && ids.some((x) => x) ? out : null;
 }
 
 /**

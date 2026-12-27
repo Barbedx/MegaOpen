@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Pack } from '../src/db/pack';
 import { blindWrite, carriesKeyCode, ddtRisks, fillWrite, isWrite, listOf, wanted, type Now,  identOf2180, isLive, isRead, packRequest, pickDdt, putRaw, rawFrom, rawOf, readerOf, recordOf, textOf, whyNot, writeBack, type DdtData, type DdtFile, type DdtHead } from '../src/diag/ddt';
+import { vinWithCrc } from '../src/diag/session';
 import { fileSource } from '../tools/node-io';
 
 let pack: Pack;
@@ -132,7 +133,8 @@ describe('a write carries only what was read or given', () => {
     const w = fillWrite(f, '7E0', 'W', { a: 9n, b: undefined }, now({ a: 1n, b: 2n }, '6101010277'));
     expect(w.hex).toBe('3B01090277'); // the byte DDT does not name too
     expect(w).toMatchObject({ undo: '3B01010277', unnamed: 0, items: [{ name: 'a', was: 1n, now: 9n }, { name: 'b', was: 2n, now: 2n }] });
-    expect(fillWrite(f, '7E0', 'W', { a: 9n }, now({ a: 1n, b: 2n }))).toMatchObject({ hex: '3B01090200', unnamed: 8 });
+    // the record of another length: the third byte would go from the base
+    expect(() => fillWrite(f, '7E0', 'W', { a: 9n }, now({ a: 1n, b: 2n }))).toThrow('8 біт');
   });
   it('a field that was not read stops the write, whether it is on the screen or not', () => {
     expect(() => fillWrite(f, '7E0', 'W', { a: 9n }, now({ a: 1n, b: null }))).toThrow('«b»');
@@ -141,10 +143,10 @@ describe('a write carries only what was read or given', () => {
     expect(() => fillWrite(f, '7E0', 'C', { c: 1n }, now({}))).toThrow('«c»');
     expect(blindWrite(f, f.req.W)).toBe('');
   });
-  it('a request without fields: no VIN of zeros, nothing over data that cannot be read; an order goes', () => {
+  it('a request without fields: no VIN of zeros, nothing over data that cannot be read, no order without a copy', () => {
     expect(blindWrite(f, f.req.VIN)).toContain('нулі');
     expect(blindWrite(f, f.req.BARE)).toContain('закрито');
-    expect(blindWrite(f, f.req.ORDER)).toBe('');
+    expect(blindWrite(f, f.req.ORDER)).toContain('наказ без даних');
   });
   it('one value of a list: its own present value, «on» is FF for the UCH', () => {
     expect(wanted(f, f.req.L, { which: 24n })).toEqual(['bit']);
@@ -152,6 +154,28 @@ describe('a write carries only what was read or given', () => {
     expect(() => fillWrite(f, '745', 'L', { which: 24n, v: 255n }, now({ bit: null }))).toThrow('«bit»');
     expect(() => fillWrite(f, '745', 'L', { v: 255n }, now({ bit: 0n }))).toThrow('виберіть');
     expect(() => wanted(f, f.req.L, { which: 25n })).toThrow('не вміє прочитати');
+  });
+  it('on every file: a VIN goes with its own check bytes, whether DDT names them or not', () => {
+    let made = 0;
+    for (const x of heads) {
+      const file = files[x.f];
+      for (const [name, q] of Object.entries(file.req)) {
+        if (!/^(3B81|2EF190)/.test(q.b) || whyNot(x.tx, q) || blindWrite(file, q)) continue;
+        const rec = recordOf(file, q.b);
+        const old = vinWithCrc('VF1EM1G0H12345678');
+        const wb = `3B81${old}`;
+        const field = q.s.find((i) => file.data[i[0]].bits === 136)![0];
+        const values = new Map(q.s.map((i) => [i[0], rawOf(wb, file.data[i[0]], i)]));
+        const given = (v: string) => ({ [field]: BigInt(`0x${[...v].map((c) => c.charCodeAt(0).toString(16)).join('')}`) });
+        const w = fillWrite(file, x.tx, name, given('VF1BM0C0H87654321'), { values, record: rec ? `6181${old}` : '' });
+        expect(w.hex).toBe(`3B81${vinWithCrc('VF1BM0C0H87654321')}`);
+        expect(w.crc).toBe('1389');
+        expect(w.undo).toBe(wb);
+        expect(() => fillWrite(file, x.tx, name, given('VF1BM0C0H8765432 '), { values, record: rec ? `6181${old}` : '' })).toThrow('17 знаків');
+        made++;
+      }
+    }
+    expect(made).toBe(60);
   });
   it('on every file: a write of nothing new gives the block its own bytes back, and one with a value unread is not made', () => {
     let made = 0;
@@ -162,6 +186,7 @@ describe('a write carries only what was read or given', () => {
         if (!isWrite(q.b) || !q.s.length || whyNot(x.tx, q)) continue;
         if (blindWrite(file, q)) { closed++; continue; }
         if (listOf(file, q)) continue;
+        if (/^(3B81|2EF190)/.test(q.b)) continue; // the VIN: its own test
         const rec = recordOf(file, q.b);
         const record = rec ? `6${rec[1]}${q.b.slice(2, rec.length)}${'5A'.repeat((q.b.length - rec.length) / 2)}` : '';
         const wb = record ? writeBack(q.b, record) : null;

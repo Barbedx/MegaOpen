@@ -4,8 +4,8 @@
  * there is no ELM in between. K-line ECUs are out of its reach. The way to the board is a
  * BoardPort: inside MegaOpen Companion, the app's bridge (transport/companionBridge.ts).
  */
-import type { CanTarget, Copy, DiagLink, IsoTarget } from './link.ts';
-import { ARMED_SERVICES, READ_SERVICES, WriteGate } from './link.ts';
+import type { CanTarget, Copy, DiagLink, IsoTarget, Op, WriteLink } from './link.ts';
+import { ARMED_SERVICES, READ_SERVICES, Stopped, WriteGate } from './link.ts';
 
 export { needsArm } from './link.ts';
 
@@ -54,11 +54,14 @@ export const BOARD_REFUSALS: Record<string, string> = {
 /** The board refused a request; `code` is its word ("obd_arm"). */
 export class BoardRefused extends Error {
   readonly code: string;
-  constructor(code: string, detail = '') {
+  /** The request may have reached the block all the same: the board or its link failed after it was given. */
+  readonly maybeSent: boolean;
+  constructor(code: string, detail = '', lost = false) {
     const text = BOARD_REFUSALS[code] ?? 'плата MegaOpen відмовила';
     super(`${text}${detail ? ` (${detail})` : ''} [${code}]`);
     this.name = 'BoardRefused';
     this.code = code;
+    this.maybeSent = lost || ['obd_fault', 'obd_tx'].includes(code) || !(code in BOARD_REFUSALS || code === 'key_secret');
   }
 }
 
@@ -79,18 +82,27 @@ const hexOnly = (s: string) => /^[0-9A-F]+$/.test(s);
 const DEFAULT_TIMEOUT = 1000;
 const SLOW_TIMEOUT = 5000;
 
+/** One block opened on the link: whatever is asked of it goes to its own address, in its own session. */
+class Block {
+  readonly tx: string;
+  session = '';
+  last = 0;
+  /** The block was reset (11 xx): its session is gone, it is asked for again before anything else. */
+  reopen = false;
+  nextDelay = 0;
+  readonly cache = new Map<string, string>();
+  readonly unsupported = new Map<string, string>();
+  constructor(tx: string) {
+    this.tx = tx;
+  }
+}
+type Ask = { cache?: boolean; delayMs?: number; anyway?: boolean };
+
 export class BoardLink implements DiagLink {
   readonly demo = false;
   private readonly port: BoardPort;
-  private target: { tx: string; rx: string } | null = null;
-  private session = '';
-  private last = 0;
-  /** The block was reset (11 xx): its session is gone, it is asked for again before anything else. */
-  private reopen = false;
-  private nextDelay = 0;
+  private target: Block | null = null;
   private timeoutMs = DEFAULT_TIMEOUT;
-  private cache = new Map<string, string>();
-  private unsupported = new Map<string, string>();
   private readonly gate = new WriteGate();
   /** Malformed ISO-TP replies the board reported ("bad"). */
   badReplies = 0;
@@ -113,10 +125,12 @@ export class BoardLink implements DiagLink {
   }
 
   clearCache(): void {
-    this.cache.clear();
+    this.target?.cache.clear();
   }
 
+  // Another block is opened only when nothing is being written.
   async initCan(): Promise<void> {
+    await this.gate.free();
     this.target = null;
   }
 
@@ -128,15 +142,9 @@ export class BoardLink implements DiagLink {
           : 'плата MegaOpen працює лише на шині 500 кбіт/с',
       );
     }
+    await this.gate.free();
     const tx = t.tx.toUpperCase();
-    if (this.target?.tx === tx) return;
-    this.target = { tx, rx: t.rx.toUpperCase() };
-    this.session = '';
-    this.reopen = false;
-    this.last = 0;
-    this.nextDelay = 0;
-    this.cache.clear();
-    this.unsupported.clear();
+    if (this.target?.tx !== tx) this.target = new Block(tx);
   }
 
   async initIso(): Promise<void> {
@@ -148,17 +156,47 @@ export class BoardLink implements DiagLink {
   }
 
   async closeProtocol(): Promise<void> {
+    await this.gate.free();
     this.target = null;
   }
 
+  private opened(): Block {
+    if (!this.target) throw new Error('блок не відкрито');
+    return this.target;
+  }
+
   async startSession(req: string): Promise<string> {
-    this.session = req;
-    return req ? this.request(req, { cache: false }) : '';
+    return this.openSession(this.opened(), req, null);
+  }
+
+  private async openSession(b: Block, req: string, op: Op | null): Promise<string> {
+    if (!op) await this.gate.free();
+    b.session = req;
+    return req ? this.enqueue(b, req, { cache: false }, op) : '';
+  }
+
+  pin(): DiagLink {
+    const b = this.opened();
+    return {
+      demo: this.demo,
+      request: (req, opts = {}) => this.ask(b, req, opts),
+      clearCache: () => b.cache.clear(),
+      startSession: (req) => this.openSession(b, req, null),
+      modify: (copy, fn) => this.write(b, copy, fn),
+      slow: (fn) => this.slow(fn),
+      pin: () => this.pin(),
+    };
+  }
+
+  private write<T>(b: Block, copy: Copy, fn: (to: WriteLink) => Promise<T>): Promise<T> {
+    return this.gate.run(copy, (op) => fn({
+      request: (req, opts = {}) => this.enqueue(b, req, opts, op),
+      startSession: (req) => this.openSession(b, req, op),
+    }));
   }
 
   /** One request through the board, without NRC retries. '' = no answer, as ElmLink. */
-  private async exchange(req: string): Promise<string> {
-    const t = this.target!;
+  private async exchange(t: Block, req: string): Promise<string> {
     for (let attempt = 0; ; attempt++) {
       try {
         const o = await this.port.request(t.tx, req, this.timeoutMs);
@@ -184,38 +222,53 @@ export class BoardLink implements DiagLink {
   /** Requests are strictly one at a time, like on the ELM. */
   private queue: Promise<unknown> = Promise.resolve();
 
-  request(req: string, opts: { cache?: boolean; delayMs?: number } = {}): Promise<string> {
-    const run = () => this.requestNow(req, opts);
+  async request(req: string, opts: Ask = {}): Promise<string> {
+    return this.ask(this.opened(), req, opts);
+  }
+
+  /** A block that is not the one being written waits for the write's end; the written one's values may be read meanwhile. */
+  private async ask(b: Block, req: string, opts: Ask): Promise<string> {
+    if (b !== this.target) await this.gate.free();
+    return this.enqueue(b, req, opts, null);
+  }
+
+  private enqueue(b: Block, req: string, opts: Ask, op: Op | null): Promise<string> {
+    const run = () => this.requestNow(b, req, opts, op);
     const p = this.queue.then(run, run);
     this.queue = p.catch(() => {});
     return p;
   }
 
-  private async requestNow(req: string, opts: { cache?: boolean; delayMs?: number }): Promise<string> {
+  private async requestNow(b: Block, req: string, opts: Ask, op: Op | null): Promise<string> {
+    const stop = () => {
+      if (op?.stopped && !opts.anyway) throw new Stopped();
+    };
     req = req.replace(/\s/g, '').toUpperCase();
     if (!hexOnly(req) || req.length % 2) throw new Error(`невірний запит "${req}"`);
-    if (!this.target) throw new Error('блок не відкрито');
     if (req.startsWith('1140')) return '7F1111'; // configuration reset, blocked as in pyren
-    this.gate.check(req);
+    this.gate.check(req, op);
     const cacheable = opts.cache !== false && READ_SERVICES.includes(req.slice(0, 2));
-    if (cacheable && this.cache.has(req)) return this.cache.get(req)!;
-    if (this.unsupported.has(req)) return this.unsupported.get(req)!;
+    if (cacheable && b.cache.has(req)) return b.cache.get(req)!;
+    if (b.unsupported.has(req)) return b.unsupported.get(req)!;
 
-    const wait = this.last + this.nextDelay - performance.now();
+    const wait = b.last + b.nextDelay - performance.now();
     if (wait > 0) await sleep(wait);
+    stop();
     // Keep the session alive after a silence (pyren: 4 s), and open it again after a reset.
-    if (this.session && req !== this.session && this.last && (this.reopen || performance.now() - this.last > 4000)) {
-      if ((await this.exchange(this.session)).startsWith('50')) this.reopen = false;
+    if (b.session && req !== b.session && b.last && (b.reopen || performance.now() - b.last > 4000)) {
+      if ((await this.exchange(b, b.session)).startsWith('50')) b.reopen = false;
+      stop();
     }
 
     const isRead = READ_SERVICES.includes(req.slice(0, 2));
     let rsp = '';
     for (let attempt = 0; attempt < 3; attempt++) {
-      rsp = await this.exchange(req);
-      this.last = performance.now();
+      rsp = await this.exchange(b, req);
+      b.last = performance.now();
       const nr = rsp.startsWith('7F') ? rsp.slice(4, 6) : '';
       if (nr === '21' || nr === '23') {
         await sleep(500);
+        if (op?.stopped && !opts.anyway) break; // the block refused it, and it is not asked again
         continue;
       }
       if (nr === '78' && isRead) {
@@ -223,23 +276,23 @@ export class BoardLink implements DiagLink {
         const prev = this.timeoutMs;
         this.timeoutMs = SLOW_TIMEOUT;
         try {
-          rsp = await this.exchange(req);
+          rsp = await this.exchange(b, req);
         } finally {
           this.timeoutMs = prev;
         }
-        this.last = performance.now();
+        b.last = performance.now();
       }
       break;
     }
-    if (req.startsWith('11') && !rsp.startsWith('7F')) this.reopen = true;
-    this.nextDelay = opts.delayMs ?? 0;
-    if (rsp.startsWith('7F') && ['11', '12'].includes(rsp.slice(4, 6)) && isRead) this.unsupported.set(req, rsp);
-    if (cacheable && rsp && !rsp.startsWith('7F')) this.cache.set(req, rsp);
+    if (req.startsWith('11') && !rsp.startsWith('7F')) b.reopen = true;
+    b.nextDelay = opts.delayMs ?? 0;
+    if (rsp.startsWith('7F') && ['11', '12'].includes(rsp.slice(4, 6)) && isRead) b.unsupported.set(req, rsp);
+    if (cacheable && rsp && !rsp.startsWith('7F')) b.cache.set(req, rsp);
     return rsp;
   }
 
-  modify<T>(copy: Copy, fn: () => Promise<T>): Promise<T> {
-    return this.gate.run(copy, fn);
+  modify<T>(copy: Copy, fn: (to: WriteLink) => Promise<T>): Promise<T> {
+    return this.write(this.opened(), copy, fn);
   }
 
   /** Longest board timeout: for commands whose answer may take a while. */

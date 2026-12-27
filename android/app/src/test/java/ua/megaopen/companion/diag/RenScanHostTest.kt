@@ -148,6 +148,25 @@ class RenScanHostTest {
         assertEquals("""{"k":"1"}""", host().loadKept())
     }
 
+    @Test fun aFailedSaveLeavesTheOldCopiesAndTheFolderIsSyncedAfterEach() {
+        val synced = mutableListOf<java.io.File>()
+        val h = RenScanHost(arbiter, board, { up }, java.io.File(tmp.root, "car.json"), {}, watch, syncDir = { synced += it })
+        assertTrue(h.saveKept("{}"))
+        assertTrue(h.saveKept("""{"k":"2"}"""))
+        assertEquals(listOf(tmp.root, tmp.root), synced)
+        // the power went between the two renames: the old copies are found
+        val kept = java.io.File(tmp.root, "kept.json")
+        val old = java.io.File(tmp.root, "kept.json.old")
+        assertTrue(kept.renameTo(old))
+        assertEquals("""{"k":"2"}""", h.loadKept())
+        assertTrue(old.delete())
+        // no rename works (folders that are not empty in the way): what is there is not deleted
+        for (d in listOf(kept, old)) assertTrue(d.mkdir() && java.io.File(d, "x").createNewFile())
+        assertFalse(h.saveKept("{}"))
+        assertTrue(java.io.File(kept, "x").exists())
+        assertEquals(2, synced.size)
+    }
+
     private val temp = """{"tx":"744","req":"21C1","byte":9,"bit":0,"len":8,"signed":false,"mul":5,"div":1,"add":-400,"dec":1,"code":"PR001","label":"Температура в салоні","unit":"°C"}"""
 
     @Test fun readConstantlyKeepsTheValueSwitchesTheReadingOnAndNothingGoesToTheCar() {

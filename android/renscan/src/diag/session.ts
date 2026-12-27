@@ -6,7 +6,7 @@ import type { Command, DataRef, EcuDef, Fault, Mnemonic, Service } from '../db/e
 import { evalFormula, mnemonicHex, type ValueSource } from '../db/values.ts';
 import { BoardRefused } from './boardLink.ts';
 import { FLAGS_OF, UNIQUE } from './flags.ts';
-import { isPositive, negativeText, type Copy, type DiagLink } from './link.ts';
+import { isPositive, negativeText, NotKept, Stopped, type Copy, type DiagLink, type WriteLink } from './link.ts';
 import { dtcRequest, faultRecords, type FaultRecord } from './scan.ts';
 
 export interface FaultHit {
@@ -93,8 +93,32 @@ export interface CommandResult {
   ok: boolean;
   /** The ECU was still at it when the asking ended: neither done nor refused. */
   running: boolean;
-  steps: { request: string; response: string; status: string; ok: boolean }[];
+  steps: Step[];
+  /** Requests that did not leave: a write before them failed, or it was stopped. */
+  left: string[];
+  /** Back was pressed. */
+  stopped: boolean;
 }
+
+/**
+ * How one request ended. `refused`: nothing was done by it (the block's `7F`, or the board kept it). `unknown`: it
+ * went, and whether the block did it is not known (silence, `78`, the link lost): only reading back tells.
+ */
+export type StepEnd = 'ok' | 'running' | 'refused' | 'unknown';
+export interface Step {
+  request: string;
+  response: string;
+  status: string;
+  ok: boolean;
+  end: StepEnd;
+  /** Why it ended so, when it was not the block's answer. */
+  why: string;
+}
+
+/** Of an answer to `req` that is not the wanted one. */
+export const endOf = (rsp: string): StepEnd => (/^7F..(?!78)/.test(rsp) ? 'refused' : 'unknown');
+/** Of an error thrown instead of an answer. */
+export const endOfError = (e: unknown): StepEnd => ((e instanceof BoardRefused && !e.maybeSent) || e instanceof Stopped ? 'refused' : 'unknown');
 
 const UDS_STATUS_BITS = [
   'warningIndicatorRequested',
@@ -138,6 +162,8 @@ export function vinWithCrc(vin: string): string {
 }
 
 /** Convert what the user typed into the hex parameter of a service. Throws with a readable message. */
+export const VIN_RULE = /^[A-HJ-NPR-Z0-9]{17}$/;
+export const VIN_WRONG = 'VIN — це 17 знаків без I, O, Q';
 export function encodeParam(text: string, type: ParamType, size: number): string {
   const v = text.trim().toUpperCase();
   let hex = '';
@@ -147,7 +173,8 @@ export function encodeParam(text: string, type: ParamType, size: number): string
     return v;
   }
   if (type === 'VIN') {
-    if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(v)) throw new Error('VIN — це 17 знаків без I, O, Q');
+    if (!VIN_RULE.test(v)) throw new Error(VIN_WRONG);
+    if (size > 0 && size !== 19) throw new Error(`потрібно рівно ${size} байт(ів), а VIN з контрольною сумою має 19`);
     return vinWithCrc(v);
   }
   if (type === 'DEC') {
@@ -155,6 +182,8 @@ export function encodeParam(text: string, type: ParamType, size: number): string
     hex = BigInt(v).toString(16).toUpperCase();
     if (hex.length % 2) hex = `0${hex}`;
   } else {
+    if (/[^\x20-\x7e]/.test(v)) throw new Error('лише латинські знаки');
+    if (size > 0 && v.length !== size) throw new Error(`потрібно рівно ${size} знаків`);
     hex = [...v].map((c) => c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')).join('');
   }
   if (size > 0 && hex.length > size * 2) throw new Error('значення задовге');
@@ -199,6 +228,10 @@ function dtcMnemonicHex(m: Mnemonic | undefined, synthetic: string): string {
   return v.toString(16);
 }
 
+/** `30 xx 11 ..` after a `30 xx 20 ..` that may have started: the block is not left with its test running. */
+export const endsTest = (req: string, steps: Step[]): boolean =>
+  /^30..11/i.test(req) && steps.some((s) => s.end !== 'refused' && /^30..(?!11)/i.test(s.request) && s.request.slice(0, 4) === req.slice(0, 4) && (req.length === 6 || s.request.slice(6) === req.slice(6)));
+
 export class EcuSession {
   readonly def: EcuDef;
   readonly link: DiagLink;
@@ -209,9 +242,10 @@ export class EcuSession {
   /** The list of codes of an ECU the database reads by flags only (`17FF00`), '' none. */
   extraRequest = '';
 
+  /** The block open on `link` now is this session's for good: opening another one never redirects it. */
   constructor(def: EcuDef, link: DiagLink) {
     this.def = def;
-    this.link = link;
+    this.link = link.pin();
   }
 
   /** Run a database service, including its "repeat while in progress" loop. */
@@ -222,6 +256,8 @@ export class EcuSession {
     statuses: Record<string, string> = {},
     onReply?: (req: string, rsp: string, status: string) => void,
     as = '',
+    by: Pick<WriteLink, 'request'> = this.link,
+    anyway = false,
   ): Promise<{ response: string; status: string; last: string; done: boolean; running: boolean }> {
     if (service.params[0]?.type === 'DTC') param = this.curDtc;
     const cmd = as || requestWith(service, param);
@@ -240,7 +276,7 @@ export class EcuSession {
       return { response: first, status, last, done, running: false };
     };
 
-    const first = await this.link.request(cmd, { cache, delayMs: delay(service.startNextDelay) });
+    const first = await by.request(cmd, { cache, delayMs: delay(service.startNextDelay), anyway });
     if (service.simpleRsp && first.startsWith(service.simpleRsp)) {
       onReply?.(cmd, first, status);
       return { response: first, status, last: first, done: true, running: false };
@@ -251,7 +287,7 @@ export class EcuSession {
     }
     let rsp = first;
     for (let i = 0; i < 100; i++) {
-      rsp = await this.link.request(service.repeatReq, { cache, delayMs: delay(service.repeatNextDelay) });
+      rsp = await by.request(service.repeatReq, { cache, delayMs: delay(service.repeatNextDelay) });
       note(service.repeatReq, rsp);
       if (!rsp || !service.repeatRepeat.some((p) => rsp.startsWith(p))) return end(rsp);
     }
@@ -578,6 +614,9 @@ export class EcuSession {
 
   /** Final hex parameter for a chosen input-list value: packed into the current data when needed. */
   inputParam(plan: CommandPlan, input: string): string {
+    if (!plan.dataId && plan.mnemo && input && plan.services.some((s) => s.params === 1 && this.def.dataIds[/^2E(.{4})$/i.exec(s.request)?.[1].toUpperCase() ?? ''])) {
+      throw new Error('Запис не зроблено: блок не віддав теперішніх даних, у які кладеться значення.');
+    }
     if (plan.dataId && plan.mnemo && this.def.mnemonics[plan.mnemo] && input) {
       return packData(this.def, plan.mnemo, plan.dataId, plan.data, input);
     }
@@ -589,30 +628,50 @@ export class EcuSession {
     return plan.services.map((s) => (s.params === 1 ? requestWith(this.def.services[s.id], param) : s.request));
   }
 
-  /** `copy`: what is kept before it goes. `reqs`: the requests as [preview] gave them, or with the block's own bytes in them (keepRest). */
+  /**
+   * `copy`: what is kept before it goes. `reqs`: the requests as [preview] gave them, or with the block's own bytes in
+   * them (keepRest). A write not taken ends the command; what was done is always told, whatever broke it off.
+   */
   async execCommand(plan: CommandPlan, param: string, copy: Copy, onReply?: (req: string, rsp: string, status: string) => void, reqs = this.preview(plan, param)): Promise<CommandResult> {
     if (plan.scenario) throw new Error('це сценарій, він ще не підтримується');
     if (plan.services.length === 0) throw new Error('у команди немає запитів');
-    const steps: CommandResult['steps'] = [];
-    let ok = true;
-    let running = false;
-    await this.link.modify(copy, () => this.link.slow(async () => {
+    if (plan.services.some((s) => s.params > 1)) throw new Error('команда з кількома параметрами в одному запиті не підтримується: нічого не надіслано');
+    const steps: Step[] = [];
+    const left: string[] = [];
+    let stopped = false;
+    /** Nothing more goes but what ends a test already started. */
+    let halted = false;
+    await this.link.modify(copy, (to) => this.link.slow(async () => {
       for (const [i, ps] of plan.services.entries()) {
         const s = this.def.services[ps.id];
-        if (ps.params > 1) {
-          steps.push({ request: s.startReq, response: '', status: 'сервіси з кількома параметрами не підтримуються', ok: false });
-          ok = false;
+        const request = reqs[i];
+        const ends = endsTest(request, steps);
+        if (halted && !ends) {
+          left.push(request);
           continue;
         }
-        const r = await this.execService(s, ps.params === 1 ? param : '', false, plan.command.statuses, onReply, reqs[i]);
-        const done = r.done || (this.link.demo && !r.response);
-        steps.push({ request: reqs[i], response: r.last, status: r.status, ok: done });
-        if (r.running) running = true;
-        if (!done) ok = false;
+        let answered = '';
+        try {
+          const r = await this.execService(s, ps.params === 1 ? param : '', false, plan.command.statuses, (q, a, st) => {
+            answered = a;
+            onReply?.(q, a, st);
+          }, request, to, ends);
+          const ok = r.done || (this.link.demo && !r.response);
+          steps.push({ request, response: r.last, status: r.status, ok, end: ok ? 'ok' : r.running ? 'running' : endOf(r.last), why: '' });
+          if (!ok && /^(3B|2E)/i.test(request)) halted = true;
+        } catch (e) {
+          if (e instanceof NotKept) throw e;
+          halted = true;
+          if (e instanceof Stopped) {
+            stopped = true;
+            if (answered) steps.push({ request, response: answered, status: '', ok: false, end: 'running', why: 'зупинено: результату не чекали' });
+            else left.push(request);
+          } else steps.push({ request, response: answered, status: '', ok: false, end: answered ? 'unknown' : endOfError(e), why: e instanceof Error ? e.message : String(e) });
+        }
       }
     }));
     this.link.clearCache();
-    return { ok, running, steps };
+    return { ok: left.length === 0 && steps.every((s) => s.ok), running: steps.some((s) => s.end === 'running'), steps, left, stopped };
   }
 
   /** Every read request of the ECU with its answer, as pyren's dump: "request:response" lines. */

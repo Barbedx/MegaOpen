@@ -25,7 +25,10 @@ describe('what was there before the first write', () => {
   it('the block says itself by 21 80, or by its serial number', async () => {
     expect(await saidBy(async (r) => (r === '2180' ? '618001' : ''))).toBe('618001');
     expect(await saidBy(async (r) => (r === '2180' ? '7F2112' : '62F18C31'))).toBe('62F18C31');
-    expect(await saidBy(async () => '')).toBe('');
+    expect(await saidBy(async (r) => `7F${r.slice(0, 2)}12`)).toBe('');
+    expect(await saidBy(async () => '')).toBeNull(); // silent: nothing would be found by its name later
+    let n = 0;
+    expect(await saidBy(async () => (n++ ? '618002' : ''))).toBe('618002');
   });
   it('lies in the app\'s file; what did not get there, or cannot be read, stops the write', () => {
     let file = '';

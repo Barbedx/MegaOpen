@@ -100,7 +100,7 @@ export function companionPort(bridge: MODiag, host: { __moDiag?: (id: number, js
     });
   const refused = (r: Reply | null): void => {
     if (r?.st === 'refused') throw new BoardRefused(r.code ?? '');
-    if (r?.st === 'lost') throw new BoardRefused('no_link', r.code);
+    if (r?.st === 'lost') throw new BoardRefused('no_link', r.code, true);
   };
   return {
     async request(tx, req, timeoutMs) {

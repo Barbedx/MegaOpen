@@ -31,20 +31,34 @@ export const keptStore = {
   keys: (): string[] => Object.keys(all()),
 };
 
+const demo = new Map<string, string>();
+/** Of the demo, for as long as the page lives: its values are a dump's or invented, and never stand for a block's. */
+export const demoStore: typeof keptStore = {
+  getItem: (key) => demo.get(key) ?? null,
+  setItem: (key, value) => void demo.set(key, value),
+  removeItem: (key) => void demo.delete(key),
+  keys: () => [...demo.keys()],
+};
+export const storeOf = (link: { demo: boolean }): typeof keptStore => (link.demo ? demoStore : keptStore);
+
 /**
  * The block a value belongs to: the car's own record, the address, and what the block says of itself, so another
  * block put in the same place (or another car plugged in) has none of these values.
  */
 export const blockKey = (car: string, tx: string, said: string): string => `${car}.${tx.toUpperCase()}.${said}`;
 
-/** The block's own word: `21 80`, or a UDS block's `22 F1 8C` (its serial number); '' it gives neither. */
-export async function saidBy(ask: (req: string) => Promise<string>): Promise<string> {
-  for (const [req, good] of [['2180', '6180'], ['22F18C', '62F18C']]) {
-    const rsp = await ask(req);
-    if (rsp.startsWith(good)) return rsp;
-  }
-  return '';
+/**
+ * The block's own word: `21 80`, or a UDS block's `22 F1 8C` (its serial number); '' it says it has neither. null: it
+ * was silent, so what is kept now would not be found by its name later (nothing is written to it then).
+ */
+export async function saidBy(ask: (req: string) => Promise<string>): Promise<string | null> {
+  const first = (await ask('2180')) || (await ask('2180'));
+  if (first.startsWith('6180')) return first;
+  const serial = await ask('22F18C');
+  if (serial.startsWith('62F18C')) return serial;
+  return first ? '' : null;
 }
+export const UNNAMED = 'Запис не зроблено: блок не назвав себе (21 80), тож старі значення було б не знайти наступного разу. Відкрийте блок ще раз.';
 
 export interface First {
   /** What the item is of: a write's name, a record. */

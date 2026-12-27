@@ -69,7 +69,7 @@ describe('BoardLink', () => {
     expect(await link.request('2103')).toBe('7F2112');
     expect(await link.request('2103')).toBe('7F2112');
     expect(unsupported).toBe(1);
-    expect(await link.modify({ none: 'a test' }, () => link.request('3B0101'))).toBe('7F3B31');
+    expect(await link.modify({ none: 'a test' }, (to) => to.request('3B0101'))).toBe('7F3B31');
     expect(await link.request('114001')).toBe('7F1111');
     expect(b.reqs()).not.toContain('114001');
   }, 10000);
@@ -95,16 +95,34 @@ describe('BoardLink', () => {
     const b = fakeBoard((r) => (r === '10C0' ? ok('50C0') : ok('6180')));
     const link = await open(b.port);
     await link.startSession('10C0');
-    (link as unknown as { last: number }).last = performance.now() - 5000;
+    (link as unknown as { target: { last: number } }).target.last = performance.now() - 5000;
     await link.request('2180');
     expect(b.reqs()).toEqual(['10C0', '10C0', '2180']);
+  });
+
+  it('no block is opened, closed or put in its place while one is being written', async () => {
+    for (const turn of ['initCan', 'openCan', 'closeProtocol'] as const) {
+      const b = fakeBoard(() => ok('7B01'));
+      const link = await open(b.port);
+      let went = false;
+      let done = Promise.resolve();
+      await link.modify({ none: 'a test' }, async (to) => {
+        done = link[turn]({ dst: '7A', tx: '7E0', rx: '7E8', brp: '0' }).then(() => void (went = true));
+        await to.request('3B0101');
+        await to.request('3B0102');
+        expect(went, turn).toBe(false);
+        expect(b.calls.map((s) => s.tx)).toEqual(['745', '745']);
+      });
+      await done;
+      expect(went, turn).toBe(true);
+    }
   });
 
   for (const code of Object.keys(BOARD_REFUSALS)) {
     it(`surfaces the refusal ${code}`, async () => {
       const b = fakeBoard(() => ({ refuse: code }));
       const link = await open(b.port);
-      const err = await link.modify({ none: 'a test' }, () => link.request('2E0101AA')).catch((e: unknown) => e);
+      const err = await link.modify({ none: 'a test' }, (to) => to.request('2E0101AA')).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(BoardRefused);
       expect((err as BoardRefused).code).toBe(code);
       expect((err as BoardRefused).message).toContain(BOARD_REFUSALS[code]);

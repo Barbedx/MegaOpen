@@ -4,6 +4,7 @@ import { blobSource, Pack } from '../db/pack';
 import type { DbIndex } from '../db/types';
 import { BoardLink, BoardRefused, needsArm, type BoardStatus } from '../diag/boardLink';
 import { keptFile } from '../diag/kept';
+import { begun, stopWrites } from '../diag/link';
 import { carStore, loadCars, pollData, saveCar, type Car, type ScanLink } from '../diag/scan';
 import { ecuEntries, loadEcuDef } from '../db/ecuDef';
 import { browserXml } from '../db/xml';
@@ -329,20 +330,63 @@ function leave(e: Entry | undefined): void {
   if (e) e.cleanup = undefined;
 }
 
+/**
+ * A write from its button to what the block has after it: the screen stays till then, so it neither goes on unseen
+ * nor loses its result. Back stops it after the request on its way.
+ */
+let held: { writes: number; stopping: boolean; leave: boolean } | null = null;
+export async function hold<T>(fn: () => Promise<T>): Promise<T> {
+  if (held) throw new Error('попередня дія ще триває');
+  const h0 = (held = { writes: begun.n, stopping: false, leave: false });
+  try {
+    return await fn();
+  } finally {
+    held = null;
+    if (h0.leave && begun.n === h0.writes) pop();
+  }
+}
+/** Another block, a scan: not while an action holds the screen. */
+export function needFree(): void {
+  if (held) throw new Error('Йде запис: дочекайтесь результату');
+}
+/** Back was pressed under the running action. */
+export const stopping = (): boolean => held?.stopping === true;
+
+/** true: the screen stays, a write is under way. */
+function stays(back = false): boolean {
+  if (!held) return false;
+  if (begun.n === held.writes) {
+    held.leave ||= back; // nothing was sent yet: it ends here and the screen goes
+    held.stopping ||= back;
+    if (!back) toast('Зачекайте: дія ще триває');
+    return true;
+  }
+  if (back) {
+    held.stopping = true;
+    stopWrites();
+  }
+  toast(back ? 'Йде запис: зупиняю після поточного запиту, результат буде на екрані' : 'Йде запис: дочекайтесь результату');
+  return true;
+}
+
 export function push(view: View): void {
+  if (stays()) return;
   leave(stack[stack.length - 1]);
   stack.push({ view });
   void show();
 }
 
 export function pop(): void {
-  if (stack.length < 2) return;
+  // Back over an open question is «no» to it; the screen under it stays.
+  if (question) return question();
+  if (stays(true) || stack.length < 2) return;
   leave(stack.pop());
   void show();
 }
 
 /** Replace the current view (e.g. scan progress -> result). */
 export function replace(view: View): void {
+  if (stays()) return;
   leave(stack.pop());
   stack.push({ view });
   void show();
@@ -350,6 +394,7 @@ export function replace(view: View): void {
 
 /** Re-render the current view. */
 export function refresh(): void {
+  if (stays()) return;
   leave(stack[stack.length - 1]);
   void show();
 }
@@ -362,10 +407,16 @@ export function toast(msg: string, isError = false): void {
   setTimeout(() => el.remove(), isError ? 5000 : 2500);
 }
 
+/** Dismisses the dialog on show. */
+let question: (() => void) | null = null;
+
 /** Modal with a message and buttons; resolves with the index of the pressed button, -1 if dismissed. */
 export function dialog(title: string, body: Child[], buttons: { label: string; danger?: boolean }[]): Promise<number> {
+  if (stopping()) return Promise.resolve(-1);
   return new Promise((resolve) => {
+    const before = question;
     const close = (i: number) => {
+      question = before;
       back.remove();
       resolve(i);
     };
@@ -385,6 +436,7 @@ export function dialog(title: string, body: Child[], buttons: { label: string; d
       ),
     );
     document.body.append(back);
+    question = () => close(-1);
   });
 }
 

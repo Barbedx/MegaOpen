@@ -2,11 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { buildEcuDef } from '../src/db/ecuDef';
 import type { DbIndex, EcuInfo, VehicleModel } from '../src/db/types';
 import { readDataRef } from '../src/db/values';
-import { DemoLink, negativeText } from '../src/diag/link';
+import { DemoLink, negativeText, type Copy, type WriteLink } from '../src/diag/link';
 import { BoardLink, BoardRefused } from '../src/diag/boardLink';
 import { scanCar, pollData, type ScanLink } from '../src/diag/scan';
 import { demoShape, encodeParam, EcuSession, packData, parseDump, udsStatusBits, vinWithCrc } from '../src/diag/session';
 import { nodeXml } from '../tools/node-io';
+
+/** A demo link that answers by a function. */
+class Told extends DemoLink {
+  told: (req: string) => Promise<string> = async () => '';
+  override request(req: string): Promise<string> {
+    return this.told(req);
+  }
+  override modify<T>(copy: Copy, fn: (to: WriteLink) => Promise<T>): Promise<T> {
+    return super.modify(copy, () => fn({ request: (r) => this.told(r), startSession: (r) => this.told(r) }));
+  }
+}
 
 describe('negative responses', () => {
   it('are explained', () => {
@@ -84,8 +95,8 @@ describe('EcuSession', () => {
 
   it('reads live values through services and refreshes them', async () => {
     let v = 0x10;
-    const link = new DemoLink();
-    link.request = async (r) => (r === '2101' ? `6101${(v++).toString(16)}` : '');
+    const link = new Told();
+    link.told = async (r) => (r === '2101' ? `6101${(v++).toString(16)}` : '');
     const s = new EcuSession(def, link);
     const refs = [{ name: 'P1', type: 'Parameter' }];
     expect(readDataRef(def, refs[0], { hex: await s.read(refs) })?.text).toBe('32');
@@ -138,7 +149,7 @@ describe('EcuSession', () => {
     const s = new EcuSession(def, new DemoLink({ '14FF00': '54FF00' }));
     const plan = await s.planCommand(def.commands[def.eraseCommand]);
     expect(plan).toMatchObject({ needsTyped: false, services: [{ id: '3', request: '14FF00', params: 0 }] });
-    expect(await s.execCommand(plan, '', { none: 'a test' })).toEqual({ ok: true, running: false, steps: [{ request: '14FF00', response: '54FF00', status: '', ok: true }] });
+    expect(await s.execCommand(plan, '', { none: 'a test' })).toEqual({ ok: true, running: false, stopped: false, left: [], steps: [{ request: '14FF00', response: '54FF00', status: '', ok: true, end: 'ok', why: '' }] });
     const refused = new EcuSession(def, new DemoLink({ '14FF00': '7F1422' }));
     expect((await refused.execCommand(await refused.planCommand(def.commands.R1), '', { none: 'a test' })).ok).toBe(false);
   });
@@ -168,20 +179,20 @@ describe('EcuSession', () => {
 
   it('repeats a routine while it is in progress and reports its status text', async () => {
     const answers: Record<string, string[]> = { '3101': ['710101'], '3103': ['710301', '710301', '710302'] };
-    const link = new DemoLink();
-    link.request = async (r) => answers[r]?.shift() ?? '';
+    const link = new Told();
+    link.told = async (r) => answers[r]?.shift() ?? '';
     const s = new EcuSession(def, link);
     const res = await s.execCommand(await s.planCommand(def.commands.R4), '', { none: 'a test' });
-    expect(res).toEqual({ ok: true, running: false, steps: [{ request: '3101', response: '710302', status: 'DONE', ok: true }] });
+    expect(res).toMatchObject({ ok: true, running: false, steps: [{ request: '3101', response: '710302', status: 'DONE', ok: true }] });
     expect(answers['3103']).toEqual([]);
   });
 
   it('a test that ends refused, unanswered or impossible is not done, and each answer is told', async () => {
     const run = async (last: string) => {
       const answers: Record<string, string[]> = { '3101': ['710101'], '3103': ['710301', last] };
-      const link = new DemoLink();
+      const link = new Told();
       (link as { demo: boolean }).demo = false;
-      link.request = async (r) => answers[r]?.shift() ?? '';
+      link.told = async (r) => answers[r]?.shift() ?? '';
       const s = new EcuSession(def, link);
       const seen: string[] = [];
       const res = await s.execCommand(await s.planCommand(def.commands.R4), '', { none: 'a test' }, (q, r) => seen.push(`${q} ${r}`));
@@ -195,10 +206,10 @@ describe('EcuSession', () => {
   });
 
   it('an ECU still at it after 100 questions is "still running", not refused', async () => {
-    const link = new DemoLink();
+    const link = new Told();
     (link as { demo: boolean }).demo = false;
     let asked = 0;
-    link.request = async (r) => (r === '3101' ? '710101' : (asked++, '710301'));
+    link.told = async (r) => (r === '3101' ? '710101' : (asked++, '710301'));
     const s = new EcuSession(def, link);
     expect(await s.execCommand(await s.planCommand(def.commands.R4), '', { none: 'a test' })).toMatchObject({ ok: false, running: true });
     expect(asked).toBe(100);
@@ -224,7 +235,8 @@ describe('parameter encoding', () => {
   it('converts typed values', () => {
     expect(encodeParam('0a1b', 'HEX', 2)).toBe('0A1B');
     expect(encodeParam('256', 'DEC', 0)).toBe('0100');
-    expect(encodeParam('ab', 'ASCII', 3)).toBe('004142');
+    expect(() => encodeParam('ab', 'ASCII', 3)).toThrow('рівно 3');
+    expect(encodeParam('abc', 'ASCII', 3)).toBe('414243');
     expect(() => encodeParam('0A', 'HEX', 2)).toThrow();
     expect(() => encodeParam('70000', 'DEC', 2)).toThrow();
     expect(() => encodeParam('VF1', 'VIN', 0)).toThrow();
@@ -292,7 +304,12 @@ describe('scanCar', () => {
       startSession(req) {
         return this.request(req);
       },
-      modify: (_copy, fn) => fn(),
+      modify(_copy, fn) {
+        return fn(this);
+      },
+      pin() {
+        return this;
+      },
       slow: (fn) => fn(),
       async initCan() {},
       async openCan(t) {

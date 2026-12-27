@@ -10,7 +10,7 @@ import type { Command, EcuDef } from '../src/db/ecuDef';
 import type { EcuCtx } from '../src/app/ecuViews';
 import type { CarEcu } from '../src/diag/scan';
 import { BoardLink } from '../src/diag/boardLink';
-import { replaces, touched } from '../src/diag/before';
+import { closed, replaces, touched } from '../src/diag/before';
 import { identOf, injectorCodes, parseScenario, scenarioFile, scenarioKind } from '../src/diag/scenario';
 import { DemoLink, needsArm } from '../src/diag/link';
 import { nodeXml } from '../tools/node-io';
@@ -18,6 +18,12 @@ import { nodeXml } from '../tools/node-io';
 const ASSETS = '../app/src/main/assets/renscan/';
 /** What happened, in order: `copy`, and each request that reached the block. */
 let events: string[] = [];
+/** Each request with the block it went to: `745 3BA014FF`. */
+let wire: string[] = [];
+type Reply = { st: string; resp?: string; code?: string };
+/** What the block or the board does instead of the usual; undefined: the usual. */
+let instead: (tx: string, hex: string) => Reply | undefined = () => undefined;
+let lag = 0;
 let disk = '';
 let room = true;
 let silent = false;
@@ -61,9 +67,11 @@ beforeAll(async () => {
     arm: nothing,
     loadKept: () => disk,
     saveKept: (json: string) => room && ((disk = json), events.push('copy'), true),
-    request(id: number, _tx: string, hex: string) {
+    request(id: number, tx: string, hex: string) {
       events.push(hex);
-      queueMicrotask(() => window.__moDiag!(id, JSON.stringify({ st: 'ok', resp: block(hex) })));
+      wire.push(`${tx} ${hex}`);
+      const r = instead(tx, hex) ?? { st: 'ok', resp: block(hex) };
+      setTimeout(() => window.__moDiag!(id, JSON.stringify(r)), lag);
     },
   } as unknown as typeof window.MODiag;
   core = await import('../src/app/core');
@@ -74,8 +82,29 @@ beforeAll(async () => {
   await core.texts();
 });
 
-beforeEach(() => {
+/** The action of the screen is over, its result on it. */
+async function over(): Promise<void> {
+  for (let i = 0; i < 2000; i++) {
+    try {
+      return core.needFree();
+    } catch {
+      await core.sleep(10);
+    }
+  }
+  throw new Error('дія не закінчилась');
+}
+
+beforeEach(async () => {
+  instead = () => undefined;
+  lag = 0;
+  silent = false;
+  document.querySelector<HTMLButtonElement>('.modal button')?.click(); // a question left open: no
+  await over();
   events = [];
+  wire = [];
+  instead = () => undefined;
+  lag = 0;
+  document.querySelectorAll('.modal').forEach((m) => m.remove());
   disk = '';
   room = true;
   silent = false;
@@ -90,7 +119,7 @@ async function until<T>(what: string, get: () => T | null | undefined | false): 
     if (v) return v;
     await core.sleep(10);
   }
-  throw new Error(`не дочекались: ${what}; на екрані: ${page().textContent!.slice(0, 600)}`);
+  throw new Error(`не дочекались: ${what}; на екрані: ${page().textContent!.slice(0, 300)} … ${page().textContent!.slice(-900)}`);
 }
 const button = (root: ParentNode, label: string) => [...root.querySelectorAll('button')].find((b) => b.textContent!.startsWith(label) && !b.disabled);
 const press = async (label: string, root: ParentNode = page()) => (await until(`кнопка «${label}»`, () => button(root, label))).click();
@@ -283,6 +312,420 @@ describe('a block that does not answer', () => {
   }, 60000);
 });
 
+// --- the second review: what the first tests did not see ---------------------------------------------------
+
+const cmd = (def: EcuDef, code: string) => Object.values(def.commands).find((c) => c.codeMR === code)!;
+const text = () => page().textContent!.replace(/\s+/g, ' ');
+const sent = () => wire.filter((w) => needsArm(w.split(' ')[1]));
+const ended = () => until('кінець', () => /(Не виконано|Виконано|Записано|Невідомо, чи записано|Зупинено)/.test(text()) && !text().includes('Виконується') && !text().includes('Читаю назад'));
+const uch = async (code: string) => {
+  const { ctx, def } = await open('10019', '745');
+  await show(ctx, cmd(def, code));
+  return { ctx, def, go: async () => { await press('Виконати'); await agree('Виконати'); } };
+};
+/** The roof's CF001, its first value; the block has `FFAA01`. */
+const roof = async () => {
+  const { ctx, def } = await open('10037', '74B');
+  memory.set('210D', 'FFAA01');
+  await show(ctx, cmd(def, 'CF001'));
+  return async () => {
+    (await until('значення', () => page().querySelector<HTMLButtonElement>('button.item'))).click();
+    await press('Виконати');
+    await agree('Виконати');
+  };
+};
+/** A request of a DDT file by its name, on its own screen. */
+async function ddtRequest(name: string, tx: string, file: string, request: string, own?: (ctx: EcuCtx) => EcuCtx, screen = ''): Promise<void> {
+  const { ctx } = await open(name, tx);
+  if (file) { // the block names the version that file is for: it is the first of the list
+    const heads = await (await (await import('../src/db/pack')).Pack.open((await import('../src/db/pack')).blobSource(await (await fetch('ddt.rsdb')).blob()))).json<{ f: string; ids: string[][] }[]>('index');
+    const [diag, supplier, soft, version] = heads.find((x) => x.f === file)!.ids[0].map((x) => x.replace(/\?/g, '0'));
+    const hex = (s: string) => [...s].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('').toUpperCase();
+    memory.set('2180', `${'0'.repeat(10)}${Number(diag).toString(16).padStart(2, '0')}${hex(supplier.padEnd(3).slice(0, 3))}${'0'.repeat(10)}${soft.padStart(4, '0').slice(0, 4)}${version.padStart(4, '0').slice(0, 4)}`.toUpperCase());
+  }
+  core.push(ddtViews.ddtMenu(own ? own(ctx) : ctx));
+  await until('меню', () => button(page(), 'Усі запити'));
+  if (file && !text().includes(`Файл: ${file}`)) {
+    await press('Інший файл');
+    await press(file, await until('файли', () => document.querySelector('.modal')));
+    await until('файл', () => text().includes(`Файл: ${file}`));
+  }
+  if (screen) return void (await until('екран', () => [...page().querySelectorAll<HTMLButtonElement>('button.item')].find((b) => b.textContent!.includes(screen)))).click();
+  await press('Усі запити');
+  (await until('запит', () => [...page().querySelectorAll<HTMLButtonElement>('button.item')].find((b) => b.textContent!.includes(request)))).click();
+  await until('екран запиту', () => [...page().querySelectorAll('button')].find((b) => b.textContent === 'Надіслати'));
+}
+
+describe('a write belongs to its block from the first request to the last', () => {
+  it('leaving in the middle: the rest does not go, to no block; what was done is on the screen', async () => {
+    const { go } = await uch('CF055');
+    lag = 30;
+    wire = [];
+    await go();
+    await until('перший запис', () => sent().length === 1);
+    core.pop();
+    const car = { id: 'car2', ecus: [{ name: '10088', doc: 'e', idf: '1', bus: 'can', dst: '7A', tx: '7E0', rx: '7E8', brp: '0', stdType: 'STD_A', dtc: '' }] } as unknown as EcuCtx['car'];
+    await ecuViews.openEcu(car, car.ecus[0]).catch(() => {});
+    await ended();
+    expect(sent()).toEqual(['745 3BA014FF']);
+    expect(wire.some((w) => w.startsWith('7E0'))).toBe(false);
+    expect(text()).toMatch(/Записано частково: 1 з 7/);
+    expect(text()).toContain('Не надіслано');
+  }, 30000);
+  it('another block opened under a running write: its requests wait, the write ends where it began', async () => {
+    const { ctx } = await uch('CF055');
+    const board = core.conn.link as BoardLink;
+    lag = 10;
+    wire = [];
+    const plan = await ctx.session.planCommand(cmd(ctx.def, 'CF055'));
+    const done = ctx.session.execCommand(plan, '', { none: 'a test' });
+    await until('перший запис', () => sent().length === 1);
+    await board.initCan();
+    await board.openCan({ dst: '7A', tx: '7E0', rx: '7E8', brp: '0' });
+    await board.startSession('10C0');
+    expect((await done).ok).toBe(true);
+    await ctx.session.link.request('2110', { cache: false });
+    expect(sent()).toHaveLength(7);
+    expect(sent().every((w) => w.startsWith('745 '))).toBe(true);
+    expect(wire.indexOf('7E0 10C0')).toBeGreaterThan(wire.lastIndexOf('745 3BA100FA32'));
+    expect(wire.at(-1)).toBe('745 2110');
+  }, 30000);
+  it('«Back» over an open question answers it with no; the screen stays', async () => {
+    await uch('CF055');
+    await press('Виконати');
+    await until('підтвердження', () => document.querySelector('.modal'));
+    core.pop();
+    expect(document.querySelector('.modal')).toBeNull();
+    expect(text()).toContain('CF055');
+    expect(sent()).toEqual([]);
+  }, 30000);
+});
+
+describe('a test of the actuators', () => {
+  it('«Back» ends the asking; what was started is told to stop, nothing new starts (10037 AC001, AC002)', async () => {
+    const { ctx, def } = await open('10037', '74B');
+    await show(ctx, cmd(def, 'AC001')); // on and off
+    lag = 30;
+    await press('Виконати');
+    await agree('Виконати');
+    await until('перший запуск', () => sent().length === 1);
+    core.pop();
+    await over();
+    expect(sent()).toEqual(['74B 3005200001', '74B 3005110001']);
+    lag = 0;
+    core.pop();
+    wire = [];
+    await show(ctx, cmd(def, 'AC002')); // five times on and off
+    lag = 30;
+    await press('Виконати');
+    await agree('Виконати');
+    await until('перший запуск', () => sent().length === 1);
+    core.pop();
+    await over();
+    expect(sent().every((w) => /^74B 3005(20|11)/.test(w))).toBe(true);
+    expect(sent().filter((w) => w.startsWith('74B 300520'))).toHaveLength(1);
+    expect(sent().at(-1)).toMatch(/^74B 300511/);
+    expect(text()).toContain('Не надіслано');
+    expect(disk).toBe('');
+  }, 30000);
+  it('a DDT button that starts and stops: stopped after the start, its own stop still goes', async () => {
+    await ddtRequest('10088', '743', 'Tdb_J84_Serie_03-01-05', '', undefined, 'Pilotages segments afficheurs');
+    await press("Demande d'extinction jauge à carburant");
+    const sheet = await until('підтвердження', () => document.querySelector('.modal'));
+    expect(sheet.textContent).toContain('копії старого стану немає');
+    lag = 30;
+    await press('Надіслати', sheet);
+    await until('пуск', () => sent().length === 1);
+    core.pop();
+    await over();
+    expect(sent()).toEqual(['743 30062000', '743 30061100']);
+  }, 30000);
+  it('«Back» before anything went: nothing goes, and the screen is left', async () => {
+    await uch('CF055');
+    lag = 20;
+    await press('Виконати');
+    await until('читання', () => { try { core.needFree(); return false; } catch { return true; } });
+    core.pop();
+    await over();
+    await core.sleep(50);
+    expect(sent()).toEqual([]);
+    expect(document.querySelector('.modal')).toBeNull();
+    expect(text()).not.toContain('Було');
+    expect(page().querySelector('.list button')).not.toBeNull(); // the list it was opened from
+  }, 30000);
+});
+
+describe('a typed value', () => {
+  it('has the length of the block\'s record: a shorter or a longer one does not go; a VIN is only a VIN', async () => {
+    const { ctx, def, c } = await ecuWith('typed', (d, x) => !x.scenario && !closed(d, x) && !Object.keys(x.inputs).length && x.serviceIds.length === 1
+      && /^3B(?!81)..$/.test(d.services[x.serviceIds[0]].startReq) && d.services[x.serviceIds[0]].params.length === 1 && !parseInt(d.services[x.serviceIds[0]].params[0].size, 10)
+      && touched(d, x.name).pages.join() === `21${d.services[x.serviceIds[0]].startReq.slice(2, 4)}`);
+    const id = def.services[c.serviceIds[0]].startReq.slice(2, 4);
+    memory.set(`21${id}`, 'A1B2C3');
+    await show(ctx, c);
+    const input = await until('поле', () => page().querySelector('input'));
+    page().querySelector('select')!.value = 'HEX';
+    for (const v of ['A1B2', 'A1B2C3D4']) {
+      input.value = v;
+      await press('Виконати');
+      await until('довжина', () => text().includes('потрібно рівно 3'));
+      await core.sleep(50);
+    }
+    input.value = 'D1D2D3';
+    await press('Виконати');
+    await agree('Виконати');
+    await until('запис', () => sent().length === 1);
+    await over();
+    expect(sent()[0].slice(4)).toBe(`3B${id}D1D2D3`);
+  }, 30000);
+  it('without a length known the write is closed (10019 CF084)', async () => {
+    await uch('CF084');
+    await until('причина', () => text().includes('скільки байтів'));
+    expect(button(page(), 'Виконати')).toBeUndefined();
+  }, 30000);
+});
+
+describe('a block that did not name itself', () => {
+  it('is not written: its copy would not be found again', async () => {
+    const { ctx, def } = await open('10019', '745');
+    await show({ ...ctx, block: '' }, cmd(def, 'CF055'));
+    await press('Виконати');
+    await until('причина', () => text().includes('не назвав себе'));
+    expect(sent()).toEqual([]);
+  }, 30000);
+});
+
+describe('the VIN on a DDT screen', () => {
+  it('goes with its own check bytes, shown before it goes; what is no VIN does not go', async () => {
+    const { vinWithCrc } = await import('../src/diag/session');
+    memory.set('2181', vinWithCrc('VF1EM1G0H12345678'));
+    await ddtRequest('10019', '745', 'UCH_84_J84_05_00', 'Ecriture du VIN');
+    const input = await until('поле', () => page().querySelector('input'));
+    const type = (v: string) => { input.value = v; input.dispatchEvent(new Event('input')); };
+    type('VF1BM0C0H8765432');
+    await press('Надіслати');
+    await until('відмова', () => text().includes('17 знаків'));
+    type('vf1bm0c0h87654321');
+    await press('Надіслати');
+    await agree('Надіслати');
+    await until('запис', () => sent().length === 1);
+    expect(sent()).toEqual([`745 3B81${vinWithCrc('VF1BM0C0H87654321')}`]);
+    // and back bit for bit
+    await until('звірка', () => text().includes('Прочитано назад: збігається'));
+    await press('Повернути, як було');
+    await agree('Надіслати');
+    await until('повернення', () => sent().length === 2);
+    expect(sent()[1]).toBe(`745 3B81${vinWithCrc('VF1EM1G0H12345678')}`);
+  }, 30000);
+});
+
+describe('the copy is whole, or there is no write', () => {
+  it('one record of two not read: nothing goes, the missing one is named', async () => {
+    await uch('CF055');
+    instead = (_t, h) => (h === '2113' ? { st: 'timeout' } : undefined);
+    await press('Виконати');
+    await until('причина', () => /Запис не зроблено.*2113/.test(text()));
+    expect(sent()).toEqual([]);
+    expect(disk).toBe('');
+  }, 30000);
+  it('the UCH\'s «RAZ EEPROM»: closed, with the reason beside the button', async () => {
+    await ddtRequest('10019', '745', 'UCH_84_J84_05_00', 'RAZ EEPROM');
+    const b = [...page().querySelectorAll('button')].find((x) => x.textContent === 'Надіслати')!;
+    expect(b.disabled).toBe(true);
+    expect(text()).toContain('Запис закрито');
+  }, 30000);
+  it('a command the base has no reading for: closed, with the reason', async () => {
+    await uch('CF003');
+    expect([...page().querySelectorAll('button')].find((x) => x.textContent === 'Виконати')!.disabled).toBe(true);
+    expect(text()).toContain('Запис закрито');
+  }, 30000);
+  it('what a demo «had» never takes the place of the block\'s own', async () => {
+    const { parseDump, demoShape, EcuSession } = await import('../src/diag/session');
+    const request = 'Ecriture Autonomie de vidange en mois';
+    const go = async () => {
+      const i = await until('поле', () => page().querySelector('input'));
+      i.value = '7';
+      i.dispatchEvent(new Event('input'));
+      await press('Надіслати');
+      await agree('Надіслати');
+      await until('звірка', () => text().includes('Прочитано назад'));
+    };
+    await ddtRequest('10007', '743', '', request, (ctx) => {
+      const l = new DemoLink(parseDump(`211A:611A${'11'.repeat(200)}`));
+      l.shape = demoShape(ctx.def);
+      return { ...ctx, session: new EcuSession(ctx.def, l) };
+    });
+    await go();
+    expect(sent()).toEqual([]);
+    expect(disk).toBe('');
+    memory.set('211A', '55'.repeat(200));
+    await ddtRequest('10007', '743', '', request);
+    await go();
+    await press('Повернути, як було');
+    await agree('Надіслати');
+    await until('повернення', () => sent().length === 2);
+    expect(sent()).toEqual(['743 3B1407', '743 3B1455']);
+  }, 30000);
+});
+
+describe('what the screen says of a write', () => {
+  for (const [name, r] of [['no answer', { st: 'timeout' }], ['«taken, wait» (78)', { st: 'negative', resp: '7F3B78' }], ['the link lost', { st: 'lost', code: 'board_timeout' }]] as [string, Reply][]) {
+    it(`written, but ${name}: read back, never «not done»`, async () => {
+      const go = await roof();
+      instead = (_t, h) => (h.startsWith('3B') ? (block(h), r) : undefined);
+      await go();
+      await until('звірка', () => text().includes('Прочитано назад'));
+      expect(text()).toContain('Прочитано назад: збігається');
+      expect(text()).not.toContain('Не виконано');
+      expect(text()).not.toContain('Блок відмовив');
+    }, 30000);
+  }
+  it('no answer and nothing written: read back, and said to be another value', async () => {
+    const go = await roof();
+    instead = (_t, h) => (h.startsWith('3B') ? { st: 'timeout' } : undefined);
+    await go();
+    await until('звірка', () => text().includes('Прочитано назад'));
+    expect(text()).toContain('у блоці інше значення');
+    expect(text()).toContain('Невідомо, чи записано');
+  }, 30000);
+  it('a refusal is a refusal', async () => {
+    const go = await roof();
+    instead = (_t, h) => (h.startsWith('3B') ? { st: 'negative', resp: '7F3B33' } : undefined);
+    await go();
+    await ended();
+    expect(text()).toContain('Не виконано');
+    expect(text()).toContain('вимагає доступу');
+  }, 30000);
+  it('the board stops it in the middle: how many went, which did not, and what the block has', async () => {
+    const { go } = await uch('CF055');
+    let n = 0;
+    instead = (_t, h) => (h.startsWith('3B') && ++n > 3 ? { st: 'refused', code: 'obd_moving' } : undefined);
+    wire = [];
+    await go();
+    await ended();
+    expect(text()).toContain('Записано частково: 3 з 7');
+    expect(text()).toContain('3BA100EC1F');
+    expect(wire.filter((w) => w === '745 2110').length).toBeGreaterThan(1); // before it and after
+  }, 30000);
+  it('a write not answered: the ones after it do not go', async () => {
+    const { go } = await uch('CF055');
+    let n = 0;
+    instead = (_t, h) => (h.startsWith('3B') && ++n === 2 ? { st: 'timeout' } : undefined);
+    await go();
+    await ended();
+    expect(sent()).toHaveLength(2);
+    expect(text()).toContain('Невідомо, чи записано');
+  }, 30000);
+  it('a DDT write not answered is read back too', async () => {
+    const { go } = await ddt();
+    instead = (_t, h) => (h.startsWith('3B') ? (memory.set('211A', '07'), { st: 'timeout' }) : undefined);
+    await go();
+    await until('звірка', () => text().includes('Прочитано назад'));
+    expect(text()).toContain('Невідомо, чи записано');
+    expect(text()).toContain('Прочитано назад: збігається');
+  }, 30000);
+  it('a repair, the VIN and the injectors\' codes not answered are read back too', async () => {
+    for (const i of [1, 2, 3]) {
+      memory = new Map();
+      instead = () => undefined;
+      const go = await PATHS[i].open();
+      instead = (_t, h) => (h.startsWith('3B') ? (block(h), { st: 'timeout' }) : undefined);
+      await go();
+      await until(PATHS[i].name, () => /Прочитано назад: [^.]*збіга/.test(text()));
+      expect(text()).toContain('Невідомо, чи записано');
+    }
+  }, 60000);
+});
+
+describe('a reset through DDT', () => {
+  for (const [name, tx, file, request, req] of [
+    ['10037', '74B', 'UCT_E84_SERIE_3', 'EcuReset: Reset EEPROM', '11FA'],
+    ['10037', '74B', 'UCT_E84_SERIE_3', 'EcuReset: Reset Teach-Ins', '11FF'],
+    ['10088', '7E0', 'S3000_A791_Can_1_X84', 'ECUReset Reinit des Apprentissages', '11FF'],
+  ] as const) {
+    it(`${file} ${req}: the question says there is no way back and no copy`, async () => {
+      await ddtRequest(name, tx, file, request);
+      await press('Надіслати');
+      const s = await until('підтвердження', () => document.querySelector('.modal'));
+      expect(s.textContent).toMatch(/назад.*не.*старих значень не збережено/i);
+      await press('Надіслати', s);
+      await until('запит', () => sent().length === 1);
+      expect(sent()).toEqual([`${tx} ${req}`]);
+      expect(disk).toBe('');
+    }, 30000);
+  }
+});
+
+describe('the bytes that go', () => {
+  it('a write carries the rest of the record from the block, not from the base (CF001)', async () => {
+    const go = await roof();
+    memory.set('210D', 'FF5533');
+    await go();
+    await until('запис', () => sent().length === 1);
+    expect(sent()[0].slice(-4)).toBe('5533');
+  }, 30000);
+  it('a write without its values is closed: the base\'s zeros do not go (10014 VP002)', async () => {
+    const { ctx, def } = await open('10014');
+    await show(ctx, cmd(def, 'VP002'));
+    expect(text()).toContain('Запис закрито');
+    expect(button(page(), 'Виконати')).toBeUndefined();
+  }, 30000);
+  it('a block that is silent: no path writes', async () => {
+    for (const p of PATHS) {
+      silent = false;
+      const go = await p.open();
+      silent = true;
+      wire = [];
+      const pressed = go().catch(() => {});
+      await until(p.name, () => [...page().querySelectorAll('.error')].some((e) => /не віддав|не зроблено/.test(e.textContent!)));
+      await pressed;
+      expect(sent(), p.name).toEqual([]);
+    }
+  }, 120000);
+  it('the check after a DDT write sees another value', async () => {
+    const { go } = await ddt();
+    memory.set('211A', '05');
+    await go();
+    await until('звірка', () => text().includes('Прочитано назад')); // the test's block keeps 3B14 apart from 211A
+    expect(text()).toContain('це не те, що записано');
+  }, 30000);
+  it('«as it was» puts back the bytes the block had: DDT, a repair, a command, the VIN, the injectors', async () => {
+    for (const p of PATHS) {
+      memory = new Map();
+      wire = [];
+      await (await p.open())();
+      await until(`${p.name}: перший запис`, () => sent().length === 1);
+      await over();
+      // Once more, with a record just as long as its write, as a real block has it.
+      const w = sent()[0].split(' ')[1];
+      if (p.name !== 'a DDT screen' && p.name !== 'the values after a repair') memory = new Map([[`21${w.slice(2, 4)}`, 'ABCDEF1234567890'.repeat(20).slice(0, w.length - 4)]]);
+      else memory = new Map();
+      disk = '';
+      const go = await p.open();
+      const had = new Map<string, string>();
+      wire = [];
+      instead = (_t, h) => {
+        if (/^2[12]/.test(h) && !had.has(h)) had.set(h, block(h).slice(h.length));
+        return undefined;
+      };
+      await go();
+      await until(`${p.name}: запис`, () => sent().length === 1);
+      await over();
+      const back = await until(`${p.name}: повернення`, () => [...page().querySelectorAll('button')].find((b) => b.textContent!.startsWith('Повернути') && !b.disabled && sent().length === 1));
+      const [, first] = sent()[0].split(' ');
+      back.click();
+      await press(p.name === 'a DDT screen' ? 'Надіслати' : 'Виконати', await until('підтвердження', () => document.querySelector('.modal')));
+      await until(p.name, () => sent().length === 2);
+      await over();
+      const undo = sent()[1].split(' ')[1];
+      const read = p.name === 'a DDT screen' ? '211A' : `21${first.slice(2, 4)}`;
+      expect(undo.slice(0, 4), p.name).toBe(first.slice(0, 4));
+      expect(undo, p.name).not.toBe(first);
+      expect(had.get(read)!.startsWith(undo.slice(4)), p.name).toBe(true);
+    }
+  }, 120000);
+});
+
 describe('what replaces nothing', () => {
   it('the faults are cleared with no room on the disk too: there is nothing to keep', async () => {
     const { ctx, def } = await open('10088');
@@ -300,15 +743,20 @@ describe('the door itself', () => {
     const { ctx } = await open('10088');
     events = [];
     for (const link of [ctx.session.link, new DemoLink()]) {
-      for (const r of ['3B0101', '2E010101', '14FF00', '30010700', '3101', '1101', '2701']) await expect(link.request(r)).rejects.toThrow('без копії');
+      for (const r of ['3B0101', '2E010101', '14FF00', '30010700', '3101', '1101', '2701']) {
+        await expect(link.request(r)).rejects.toThrow('без копії');
+        // nor while another write is running
+        await link.modify({ none: 'a test' }, () => expect(link.request(r)).rejects.toThrow('без копії'));
+      }
       await link.request('2180');
     }
-    expect(events).toEqual(['2180']);
+    expect(events.filter((e) => needsArm(e))).toEqual([]);
+    expect(events).toContain('2180');
   });
   it('closes behind a write, also one that failed', async () => {
     const link = new DemoLink();
     await expect(link.modify({ none: 'a test' }, async () => { throw new Error('x'); })).rejects.toThrow('x');
-    await link.modify({ none: 'a test' }, () => link.request('3B0101'));
+    await link.modify({ none: 'a test' }, (to) => to.request('3B0101'));
     await expect(link.request('3B0101')).rejects.toThrow('без копії');
     expect(link.sent).toEqual(['3B0101']);
   });

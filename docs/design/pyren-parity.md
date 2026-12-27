@@ -35,11 +35,23 @@ the base, not over one car. Blocks known to be in the owner's car: the engine
    private configurations (`3B A0`) name no value, its other `3B A0` commands
    are read by `21 10`.
 
+**All of it, or no write** (2.1.0-rc9): one of these reads without an answer stops the write and is named on the screen.
+A block that was silent when asked who it is (`21 80`) is not written either: its copy would not be found again.
+
 After it the page says one of three things: the block gives back what was written;
 it gives something else; the base has nothing to compare by (then what changed is
-listed). A list value is compared by its name: in 265 of the 276 list commands the
-state's texts are the list's. A private configuration has no undo in the base: the
-kept values say what to set back by the block's own commands.
+listed). It is read back after every write that was not plainly refused: no answer, `7F xx 78` or a lost link is
+«Невідомо, чи записано», with what the block has now, never «Не виконано». A command stops at its first write not taken; the
+page says how many went and names those that did not. A list value is compared by its name: in 265 of the 276 list commands the
+state's texts are the list's. «Повернути, як було» is there where the way back is one: a record as long as its write goes
+back whole, a list goes back to the value the block had. A private configuration has no undo in the base: the page says so,
+and the kept values say what to set back by the block's own commands.
+
+**One operation, one block** (`modify`, `boardLink.ts`; `hold`, `core.ts`). A write is bound to the block and session it
+began with: its requests have that address whatever is opened after, another block is not opened or asked until it ends, a
+second write is refused. The screen stays till the result is on it. «Back» stops it: the request on its way ends, no other
+write goes, what was started by an actuator test gets its own stop (`30 xx 11`), and the block is read back. «Back» over
+the question is «no».
 
 A block that answers `7F xx 33` (35, 36, 37) wants a key the base has not: the page
 says so and stops. Nothing sends `27`.
@@ -54,27 +66,34 @@ DDT and pyren fill a write's missing values from the base. Here (`fillWrite`, `k
 - **DDT.** Every value the write replaces is read just before it. What the person did not change goes as the
   block has it now, on the screen or not; so do the bits DDT does not name, when the record `21 xx` is
   laid out as the write. A value not read: no write, and the reason stands beside the button.
-- 241 of the 948 writes of the 68 files have no way to read what they replace (some value has no reader and the record of the
-  same identifier is not read either, or DDT names no field at all): their buttons are off, with the reason. A VIN without a
-  field (it would be zeros) is off too.
+- 265 of the 958 writes of the 68 files are off, with the reason beside the button: some value or the record is not read by
+  the file (221), DDT names no bits after the first value and the block's record does not give them (26), «Code APV» (10), an
+  order without data whose effect cannot be read (7 as `3B 92` «RAZ EEPROM» of the UCH: nothing would say what it erased); a VIN without a
+  field (it would be zeros).
+- **The VIN**: 17 signs without I, O, Q, and its check bytes counted anew (`vinWithCrc`) whether DDT has a field for them or
+  not; they are shown in the question. The way back puts the old record bit for bit.
+- A reset (`11 xx`) by a DDT screen says before it goes that there is no way back and no copy.
 - The UCH's lists («Ecriture d'un bit»: which one, then its value) are read by the value picked; «on» goes as `FF`,
   as the diagnostic base has it.
 - **The base's commands.** A write as long as the block's record changes only the command's own bits, the rest is the block's:
   the roof's `CF001`-`CF003` have `FF FF` of the base for its two other settings. A record the block did not
   give: no write. Writes the base holds without values are off (they would put zeros): 10014 `VP002`, `VP031`-`034`, `036`,
   `049`, `059` of the diesels, 10291 `CF009`.
-- Left as pyren has it, with a warning: commands the base gives no read for at all; their whole value is the person's choice.
+- **Off, with the reason beside the button** (counts over every block of the base; `closed`, `typedSize` in `before.ts`):
+  86 commands in 16 blocks whose record the base cannot read (the UCH 10019: `CF002`, `CF003`, `CF005`-`CF007`, `VP003`,
+  `VP006`, `VP010`); 100 in 26 blocks whose typed value has a length neither the base nor the block tells (the diesels'
+  `3B AD 01`-`04`, `FF`, the UCH's `CF084`); the 81 without values above. A typed value is as long as the block's record
+  (a text too: no padding); `3B 81` takes a VIN only.
 
 **What is kept** (`kept.ts`): by the car, the address, the block's own identification (`21 80`, else `22 F1 8C`), the file or command and the
 screen. The first copy stays: a second write and «Повернути, як було» do not replace it, «Забути» does. The block's
 identification is not its serial number: two blocks of one part number in one car record are not told apart. A car
 scanned anew is a new record: what was kept stays with the old one, in the list of cars.
-They lie in the app's `kept.json`, synced to the disk before the write goes. **One door** (`WriteGate`, `link.ts`):
+They lie in the app's `kept.json`, synced to the disk (its folder too) before the write goes. The demo has its own, in memory. **One door** (`WriteGate`, `link.ts`):
 the link sends a changing request only inside `modify(copy, …)`, which saves the copy first; not saved, nothing goes
 and the reason stays on the screen. Every path uses it (commands and configuration, the VIN, the injectors' codes, a
 repair, the DDT screens, both ways back), and one that forgets is refused by the link (`tests/writes.test.ts` presses
-each on its own screen). What replaces nothing says so (`none`): clearing faults, an actuator test, a command the base
-has no reading for. Not in WebView's storage:
+each on its own screen). What replaces nothing says so (`none`), on the screen too: clearing faults, an actuator test, a reset by DDT. Not in WebView's storage:
 after a power cut it was seen (emulator, 2026-12-27) to start empty every time, and the next copy would have been of
 changed values.
 

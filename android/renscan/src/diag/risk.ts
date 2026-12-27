@@ -13,6 +13,10 @@ export function risksOf(def: Pick<EcuDef, 'info' | 'services'>, c: Pick<Command,
   return [...(def.info.dst.toUpperCase() === AIRBAG ? ['airbag' as const] : []), ...(vin ? ['vin' as const] : writes ? ['config' as const] : [])];
 }
 
+/** Of a reset sent by a DDT screen or a macro: DDT ties no values to it. */
+export const RESET_TEXT = 'Це скидання блока. Стерте ним назад не записати: старих значень не збережено, копії немає.';
+export const NO_COPY = 'Це не запис значень: копії старого стану немає, повернути його кнопкою не вийде.';
+
 export const RISK_TEXT: Record<Risk, string> = {
   airbag: 'Це блок подушок безпеки. Неправильне налаштування може залишити подушку або натягувач паска вимкненими. Поки йде запис, тримайтеся подалі від подушок.',
   vin: 'Це замінює VIN у блоці. Він має збігатися з VIN авто: перевірте кожен знак.',

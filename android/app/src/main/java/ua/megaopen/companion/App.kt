@@ -199,7 +199,13 @@ class AppGraph(app: Application) {
         java.io.File(app.filesDir, ua.megaopen.companion.diag.CarFile.NAME), obd::kick, watchStore,
         watchOn = { scope.launch { settings.setPollOn(ua.megaopen.companion.diag.poll.PollConfig.DDT_WATCH, true) } }, say = boardLog::say,
         // the page's own words are Ukrainian, whatever the app's language
-        describe = { tx, b -> ua.megaopen.companion.diag.FaultWords.describe(tx, b, { ddtCodes.name(tx, it) }, ddtCodes.request(tx), poller.engineStopped, uk = true) })
+        describe = { tx, b -> ua.megaopen.companion.diag.FaultWords.describe(tx, b, { ddtCodes.name(tx, it) }, ddtCodes.request(tx), poller.engineStopped, uk = true) },
+        syncDir = { dir ->
+            runCatching {
+                val fd = android.system.Os.open(dir.path, android.system.OsConstants.O_RDONLY, 0)
+                try { android.system.Os.fsync(fd) } finally { android.system.Os.close(fd) }
+            }.onFailure { boardLog.say("renscan: the folder is not synced: ${it.message}") }
+        })
     /** The car as RenScan scanned it (diag/CarFile): the poller's blocks, their faults requests, the codes' names. */
     val carBlocks = ua.megaopen.companion.diag.CarBlocks(java.io.File(app.filesDir, ua.megaopen.companion.diag.CarFile.NAME))
     /** The DDT database's X84 subset (assets/ddt): the poller's reads and the engine's code names, opened on the first use. */

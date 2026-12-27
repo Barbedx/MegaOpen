@@ -7,6 +7,7 @@
 import { boardNever, needsArm } from './boardLink.ts';
 import { READ_SERVICES } from './link.ts';
 import type { Risk } from './risk.ts';
+import { VIN_RULE, VIN_WRONG, vinWithCrc } from './session.ts';
 
 export interface DdtHead {
   f: string;
@@ -273,12 +274,36 @@ export function pickedWrite(file: DdtFile, tx: string, name: string, p: Picked):
   return packRequest(file, q, { [l.which]: BigInt(key), [l.value]: raw });
 }
 
+/** The write of the VIN: 17 signs right after the identifier, and as a rule their check bytes at the end. */
+const isVin = (b: string): boolean => /^(3B81|2EF190)/i.test(b);
+const vinItem = (file: DdtFile, q: DdtRequest): DdtItem | undefined =>
+  q.s.find((i) => file.data[i[0]].bits === 136 && i[1] === headOf(q.b) / 2 + 1 && i[2] === 0);
+
+/** Bits of a write after its first named value that DDT gives no name to: what they are is not known. */
+function loose(file: DdtFile, q: DdtRequest): number {
+  if (!q.s.length) return 0;
+  let bits = '0'.repeat(q.b.length);
+  for (const i of q.s) bits = putRaw(bits, file.data[i[0]], i, (1n << BigInt(file.data[i[0]].bits)) - 1n);
+  const from = Math.min(...q.s.map((i) => i[1])) - 1;
+  return [...bits.slice(from * 2)].reduce((n, c) => n + 4 - parseInt(c, 16).toString(2).replace(/0/g, '').length, 0);
+}
+/** Do the write and the read of its record have every value in the same place? */
+function alike(file: DdtFile, q: DdtRequest): boolean {
+  const read = Object.values(file.req).filter((r) => r.b === recordOf(file, q.b));
+  return read.length > 0 && q.s.every((i) => read.every((r) => r.r.every((x) => x[0] !== i[0] || (x[1] === i[1] && x[2] === i[2] && x[3] === i[3]))));
+}
+const looseText = (n: number): string => `Запис закрито: DDT не називає в ньому ${n} біт, а теперішні взяти з блока не можна. Пішли б байти з бази.`;
+
 /** Why the file alone gives no way to know what a write replaces, in words; '' it does. */
 export function blindWrite(file: DdtFile, q: DdtRequest): string {
-  if (!isWrite(q.b) || q.b.length <= headOf(q.b)) return ''; // no data in it: an order, nothing is replaced
+  if (!isWrite(q.b)) return '';
+  if (q.b.length <= headOf(q.b) && !recordOf(file, q.b)) return 'Запис закрито: це наказ без даних. DDT не каже, що він стирає або міняє, і не вміє цього прочитати: старих значень було б не зберегти й не повернути.';
   if (q.s.length === 0 && /^(3B81|2EF190)/i.test(q.b)) return 'Запис закрито: DDT не має тут поля для VIN, у блок пішли б нулі.';
   if (q.s.length === 0) return recordOf(file, q.b) ? '' : 'Запис закрито: DDT не називає, що саме він змінює, і не вміє прочитати теперішні дані.';
-  if (listOf(file, q) || recordOf(file, q.b)) return '';
+  if (isVin(q.b) && (q.b.length !== headOf(q.b) + 38 || !vinItem(file, q))) return 'Запис закрито: VIN у цьому запиті DDT стоїть не так, як його перевіряє блок, контрольну суму не порахувати.';
+  if (listOf(file, q)) return '';
+  if (loose(file, q) && !alike(file, q)) return looseText(loose(file, q));
+  if (recordOf(file, q.b)) return '';
   const no = q.s.filter((i) => !readerOf(file, i[0])).map((i) => `«${i[0]}»`);
   return no.length ? `Запис закрито: DDT не вміє прочитати з блока теперішнє значення ${no.slice(0, 3).join(', ')}${no.length > 3 ? ` і ще ${no.length - 3}` : ''}.` : '';
 }
@@ -312,12 +337,17 @@ export interface FilledWrite {
   /** The request that puts back what the block has now; null: there is none. */
   undo: string | null;
   pick?: Picked;
-  /** Bits of the request DDT does not name and the block's record does not give: the base's go. */
+  /** Bits before the first value (which one it is), as the base has them. */
   unnamed: number;
+  /** Of a VIN: its check bytes, counted here. */
+  crc?: string;
 }
 
-/** The write with the block's own values in it, but those `given`. Throws in words when a value was not read. */
-export function fillWrite(file: DdtFile, tx: string, name: string, given: Record<string, bigint | undefined>, now: Now): FilledWrite {
+/**
+ * The write with the block's own values in it, but those `given`. Throws in words when a value was not read.
+ * `exact`: a request to go bit for bit as it is (the way back).
+ */
+export function fillWrite(file: DdtFile, tx: string, name: string, given: Record<string, bigint | undefined>, now: Now, exact = ''): FilledWrite {
   const q = file.req[name];
   const names = wanted(file, q, given);
   const no = names.filter((n) => valueNow(file, q, n, now) === null);
@@ -331,23 +361,29 @@ export function fillWrite(file: DdtFile, tx: string, name: string, given: Record
     const bit = file.data[data].bits === 1;
     if (bit ? v > 1n && v !== 0xffn : v >= 1n << BigInt(file.data[data].bits)) throw new Error(`«${data}»: ${bit ? 'тут 0 або 255' : 'завелике значення'}`);
     const raw = bit && v > 0n ? 1n : v;
-    const hex = pickedWrite(file, tx, name, { data, raw });
+    const hex = exact || pickedWrite(file, tx, name, { data, raw });
     if (hex === null) throw new Error(`«${data}»: цього значення не записати`);
     return { hex, items: [{ name: data, was: was(data), now: raw }], undo: pickedWrite(file, tx, name, { data, raw: was(data) }), pick: { data, raw }, unnamed: 0 };
   }
   if (q.s.length === 0) {
-    if (q.b.length > headOf(q.b) && !now.record) throw new Error('Запис не зроблено: блок не віддав теперішніх даних.');
-    return { hex: q.b, items: [], undo: now.record ? writeBack(q.b, now.record) : null, unnamed: 0 };
+    if (!now.record) throw new Error('Запис не зроблено: блок не віддав теперішніх даних.');
+    return { hex: exact || q.b, items: [], undo: now.record ? writeBack(q.b, now.record) : null, unnamed: 0 };
   }
   // The bits DDT does not name come from the block's record, when it is laid out as the write is.
-  const rec = recordOf(file, q.b);
-  const read = Object.values(file.req).filter((r) => r.b === rec);
-  const alike = q.s.every((i) => read.every((r) => r.r.every((x) => x[0] !== i[0] || (x[1] === i[1] && x[2] === i[2] && x[3] === i[3]))));
-  const own = alike && now.record ? writeBack(q.b, now.record) : null;
+  const own = alike(file, q) && now.record ? writeBack(q.b, now.record) : null;
+  if (!own && loose(file, q)) throw new Error(`Запис не зроблено: блок віддає ці дані іншої довжини, а DDT не називає в запиті ${loose(file, q)} біт.`);
   const base = { ...q, b: own ?? q.b };
   const old = Object.fromEntries(q.s.map((i) => [i[0], was(i[0])]));
   // Two fields may share bits: what the person gave goes in last.
-  const hex = packRequest(file, { ...base, b: packRequest(file, base, old) }, given);
+  let hex = exact || packRequest(file, { ...base, b: packRequest(file, base, old) }, given);
+  let crc: string | undefined;
+  if (isVin(q.b) && !exact) {
+    const head = headOf(q.b);
+    const vin = (hex.slice(head, head + 34).match(/../g) ?? []).map((b) => String.fromCharCode(parseInt(b, 16))).join('').toUpperCase();
+    if (!VIN_RULE.test(vin)) throw new Error(VIN_WRONG);
+    hex = hex.slice(0, head) + vinWithCrc(vin);
+    crc = hex.slice(-4);
+  }
   let bits = '0'.repeat(q.b.length);
   for (const i of q.s) bits = putRaw(bits, file.data[i[0]], i, (1n << BigInt(file.data[i[0]].bits)) - 1n);
   const covered = [...bits.slice(headOf(q.b))].reduce((n, c) => n + parseInt(c, 16).toString(2).replace(/0/g, '').length, 0);
@@ -355,6 +391,7 @@ export function fillWrite(file: DdtFile, tx: string, name: string, given: Record
     hex, undo: packRequest(file, base, old),
     items: q.s.map((i) => ({ name: i[0], was: was(i[0]), now: rawOf(hex, file.data[i[0]], i)! })),
     unnamed: own ? 0 : (q.b.length - headOf(q.b)) * 4 - covered,
+    ...(crc ? { crc } : {}),
   };
 }
 

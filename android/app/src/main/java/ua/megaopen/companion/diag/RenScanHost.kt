@@ -29,6 +29,8 @@ class RenScanHost(
     private val say: (String) -> Unit = {},
     /** What the app knows of each code of a faults reply (FaultWords.describe): the block's request id, the reply. */
     private val describe: (Int, ByteArray) -> org.json.JSONArray = { _, _ -> org.json.JSONArray() },
+    /** A folder's own entries to the disk (after a rename in it). */
+    private val syncDir: (File) -> Unit = {},
 ) {
     @Volatile private var obd: JSONObject? = null
 
@@ -107,17 +109,33 @@ class RenScanHost(
     private val keptFile = File(carFile.parentFile, KEPT)
 
     /** What blocks had before the first write (the page's diag/kept.ts), "" none; one that cannot be read is not "none". */
-    fun loadKept(): String = if (!keptFile.exists()) "" else runCatching { keptFile.readText() }.getOrDefault("?")
+    fun loadKept(): String {
+        val f = if (keptFile.exists()) keptFile else aside(keptFile)
+        return if (!f.exists()) "" else runCatching { f.readText() }.getOrDefault("?")
+    }
 
     /** True once it is on the disk: the page writes to a block only then. */
     fun saveKept(json: String): Boolean = put(keptFile, json)
 
-    /** Through to the disk, then over the old file: a power cut leaves the one or the other. */
+    /** Where the old file stands for the moment of a rename that does not go over it. */
+    private fun aside(file: File) = File(file.path + ".old")
+
+    /**
+     * Through to the disk, then over the old file: a power cut leaves the one or the other. The old one is never
+     * deleted first: a rename that fails leaves it. The folder is synced too, or the rename itself may be lost.
+     */
     private fun put(file: File, text: String): Boolean = runCatching {
         file.parentFile?.mkdirs()
         val tmp = File(file.path + ".tmp")
         FileOutputStream(tmp).use { it.write(text.toByteArray()); it.fd.sync() }
-        if (!tmp.renameTo(file)) { file.delete(); check(tmp.renameTo(file)) { "rename" } }
+        if (!tmp.renameTo(file)) {
+            val old = aside(file)
+            old.delete()
+            check(file.renameTo(old)) { "rename" }
+            if (!tmp.renameTo(file)) { old.renameTo(file); error("rename") }
+            old.delete()
+        }
+        file.parentFile?.let(syncDir)
     }.onFailure { say("renscan: ${file.name} not saved: ${it.message}") }.isSuccess
 
     /**

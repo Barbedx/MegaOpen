@@ -3,11 +3,12 @@ import type { Command, DataRef } from '../db/ecuDef';
 import { readDataRef } from '../db/values';
 import { browserXml } from '../db/xml';
 import { injectorCodes, injectorParam, obdTest, obdVerdict, parseScenario, partsOf, repairButtons, repairWrite, scenarioFile, scenarioKind, commandOf, identOf, type InjectorCodes, type ObdTest, type RepairWrite, type Scenario } from '../diag/scenario';
+import { closed } from '../diag/before';
 import { negativeText, type Copy } from '../diag/link';
 import type { CommandResult } from '../diag/session';
-import { act, armRow, boardArmFor, db, dialog, h, log, needDb, push, sleep, toast } from './core';
-import { keepFirst, keptStore, loadKept, type First } from '../diag/kept';
-import { forget, Kept, refusal, risks, valuesView, type EcuCtx } from './ecuViews';
+import { act, armRow, boardArmFor, db, dialog, h, hold, log, message, needDb, push, sleep, toast } from './core';
+import { keepFirst, loadKept, storeOf, UNNAMED, type First } from '../diag/kept';
+import { forget, Kept, mayHaveDone, outcome, perform, risks, valuesView, wayBack, type EcuCtx } from './ecuViews';
 
 type Cleanup = void | (() => void);
 const text = (s: Scenario, key: string): string => db.texts[s.params[key] ?? ''] ?? '';
@@ -64,13 +65,9 @@ async function send(ctx: EcuCtx, command: Command, param: string, title: string,
   if (ok !== 1 || !(await boardArmFor(reqs))) return null;
   log(`# сценарій: ${command.codeMR} ${command.label}`);
   const res = await ctx.session.execCommand(plan, param, copy);
-  for (const s of res.steps) log(`${s.request} -> ${s.response || 'немає відповіді'} ${s.status} ${negativeText(s.response)}`);
+  for (const s of res.steps) log(`${s.request} -> ${s.response || s.why || 'немає відповіді'} ${s.status} ${negativeText(s.response)}`);
   return res;
 }
-const failed = (r: CommandResult): string => {
-  const last = r.steps.find((s) => !s.ok) ?? r.steps[r.steps.length - 1];
-  return r.running ? 'Блок ще виконує команду, результату не дочекались.' : refusal(last?.response ?? '') || (last?.response ? `Блок відповів: ${last.response}` : 'Блок не відповів. Перевірте, чи ввімкнено запалювання.');
-};
 
 async function readText(ctx: EcuCtx, ref: DataRef): Promise<string> {
   const r = readDataRef(ctx.def, ref, { hex: await ctx.session.read([ref], { fresh: true }) });
@@ -104,13 +101,13 @@ async function obdScreen(ctx: EcuCtx, s: Scenario, t: ObdTest, root: HTMLElement
   const phase = h('span', {}, '…');
   const result = h('span', {}, '…');
   const live = h('div', {});
-  const watch = async () => {
+  const watch = async (said: HTMLElement[]) => {
     if (watching) return;
     watching = true;
     const start = Date.now();
     const time = h('span', {}, '0:00');
     const head = h('h3', {}, 'Тест триває');
-    live.replaceChildren(head, h('div', { class: 'list' }, row('Час', time), row(labelOf(ctx, t.phase), phase), row(labelOf(ctx, t.result), result)));
+    live.replaceChildren(...said, head, h('div', { class: 'list' }, row('Час', time), row(labelOf(ctx, t.phase), phase), row(labelOf(ctx, t.result), result)));
     while (alive) {
       const p = await readText(ctx, t.phase).catch(() => '');
       const r = await readText(ctx, t.result).catch(() => '');
@@ -131,10 +128,10 @@ async function obdScreen(ctx: EcuCtx, s: Scenario, t: ObdTest, root: HTMLElement
   };
   const run = h('button', { class: 'danger', onclick: act(async () => {
     const good = await check();
-    const res = await send(ctx, t.command, '', 'Запустити тест?', [good ? null : warn('Блок каже, що умов тесту не виконано: результату може не бути.'), warn(text(s, 'TexteContenuInformationsE4'))], { none: 'тест нічого не записує' });
+    const res = await hold(() => send(ctx, t.command, '', 'Запустити тест?', [good ? null : warn('Блок каже, що умов тесту не виконано: результату може не бути.'), warn(text(s, 'TexteContenuInformationsE4')), warn('Тест нічого не записує в блок: копії немає, повертати нічого.')], { none: 'тест нічого не записує' }));
     if (!res) return;
-    if (!res.ok) return void live.replaceChildren(h('div', { class: 'error' }, failed(res)));
-    void watch();
+    if (!mayHaveDone(res)) return void live.replaceChildren(...outcome(res, false));
+    void watch(res.ok ? [] : outcome(res, false)); // no clear answer to the start: its phase says whether it runs
   }, live) }, 'Запустити тест');
   root.append(conditions, h('div', { class: 'row' }, run), ...[armRow([{ el: run }])].filter((x) => x !== null), live);
   await check();
@@ -146,7 +143,10 @@ async function obdScreen(ctx: EcuCtx, s: Scenario, t: ObdTest, root: HTMLElement
 // --- the injectors' codes ----------------------------------------------------------------------------
 
 async function injectorScreen(ctx: EcuCtx, s: Scenario, c: InjectorCodes, root: HTMLElement): Promise<Cleanup> {
-  const kept = new Kept(ctx, c.command.name);
+  const no = closed(ctx.def, c.command);
+  if (no) return void root.append(h('div', { class: 'error' }, no));
+  const result = h('div', {});
+  const kept: Kept = new Kept(ctx, c.command.name, (first) => wayBack(ctx, c.command, first, () => kept, result));
   const refs = c.idents.map((i) => ({ name: i.name, type: 'Identification' }));
   const cells = c.idents.map(() => h('span', {}, '…'));
   const inputs = c.idents.map((_, i) => h('input', { placeholder: `циліндр ${i + 1}, ${c.length} знаків`, autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, maxlength: c.length }));
@@ -158,25 +158,29 @@ async function injectorScreen(ctx: EcuCtx, s: Scenario, c: InjectorCodes, root: 
     }
     return now;
   };
-  const result = h('div', {});
   const run = h('button', { class: 'danger', onclick: act(async () => {
     const codes = inputs.map((x) => x.value.trim().toUpperCase());
     const param = injectorParam(c, codes);
     const old = await show();
-    const before = await kept.read();
-    const asked = c.idents.flatMap((i) => i.mnemos.map((m) => ctx.def.mnemonics[m]?.request.toUpperCase() ?? ''));
-    const stop = kept.stop(c.command, before) || (asked.some((r) => r && !before.raw[r]) ? 'Запис не зроблено: блок не віддав теперішніх кодів, тож повернути їх було б нізвідки.' : '');
-    if (stop) return void result.replaceChildren(h('div', { class: 'error' }, stop));
-    const res = await send(ctx, c.command, param, 'Записати коди форсунок?', [
-      h('div', { class: 'list' }, ...codes.map((x, i) => row(`Циліндр ${i + 1}`, `${old[i] || 'не прочитано'} → ${x}`))),
-      old.some((x) => !x) ? warn('Не всі теперішні коди можна показати: у блоці замість них порожньо.') : null,
-    ], kept.copy(before));
-    if (!res) return;
-    if (!res.ok) return void result.replaceChildren(h('div', { class: 'error' }, failed(res)));
+    const asked = c.idents.flatMap((i) => i.mnemos.map((m) => ctx.def.mnemonics[m]?.request.toUpperCase() ?? '')).filter((r) => r);
+    const plan = await ctx.session.planCommand(c.command);
+    const did = await perform(ctx, c.command, kept, {
+      title: 'Записати коди форсунок?', plan, param,
+      reqs: (before) => {
+        const none = asked.filter((r) => !before?.raw[r]);
+        if (none.length) throw new Error(`Запис не зроблено: блок не віддав теперішніх кодів (${[...new Set(none)].join(', ')}), тож повернути їх було б нізвідки.`);
+        return ctx.session.preview(plan, param);
+      },
+      body: () => [
+        warn(c.command.prerequisite),
+        h('div', { class: 'list' }, ...codes.map((x, i) => row(`Циліндр ${i + 1}`, `${old[i] || 'не прочитано'} → ${x}`))),
+        old.some((x) => !x) ? warn('Не всі теперішні коди можна показати: у блоці замість них порожньо.') : null,
+      ],
+    }, result);
+    if (!did?.after) return;
     const now = await show();
-    await kept.after(before);
     const bad = codes.map((x, i) => (now[i] === x ? 0 : i + 1)).filter((x) => x > 0);
-    result.replaceChildren(h('div', { class: bad.length ? 'warn' : 'ok' }, bad.length ? `Блок прийняв запис, але прочитане назад не збігається: циліндри ${bad.join(', ')}.` : 'Записано. Прочитано назад: усі чотири коди збігаються.'));
+    result.append(h('div', { class: bad.length ? 'warn' : 'ok' }, bad.length ? `Прочитано назад: у циліндрах ${bad.join(', ')} не ті коди, що записувалися.` : 'Прочитано назад: усі чотири коди збігаються.'));
   }, result) }, 'Записати коди');
   root.append(
     h('p', {}, text(s, 'TexteTitre')),
@@ -217,27 +221,34 @@ async function repairScreen(ctx: EcuCtx, own: Command, s: Scenario, root: HTMLEl
   const undo = h('div', {});
   const key = `repair.${ctx.block}.${ctx.ecu.name}.${own.name}`;
 
-  const write = async (command: Command, request: string, data: string, title: string, body: (HTMLElement | null)[], old: string) => {
+  const store = storeOf(session.link);
+  const write = (command: Command, request: string, data: string, title: string, body: (HTMLElement | null)[], old: string) => hold(async () => {
+    if (!ctx.block) throw new Error(UNNAMED);
     const res = await send(ctx, command, data, title, body, { keep: () => {
-      keepFirst<OldRecord>(keptStore, key, [{ id: request, at: new Date().toLocaleString('uk'), command: command.name, request, data: old }]);
+      keepFirst<OldRecord>(store, key, [{ id: request, at: new Date().toLocaleString('uk'), command: command.name, request, data: old }]);
       log(`було: ${request}:${old}`);
       showUndo();
     } });
     if (!res) return;
-    if (!res.ok) return void result.replaceChildren(h('div', { class: 'error' }, failed(res)));
-    const now = await session.link.request(request, { cache: false });
-    log(`стало: ${request}:${now}`);
-    const same = now.slice(4).startsWith(data);
-    result.replaceChildren(h('div', { class: same ? 'ok' : 'warn' }, same ? 'Записано. Прочитано назад: збігається із записаним.' : `Блок прийняв запис, але прочитане назад інше: ${now || 'немає відповіді'}.`));
-  };
+    const said = outcome(res, true);
+    if (mayHaveDone(res)) {
+      const now = await session.link.request(request, { cache: false }).catch((e: unknown) => (log(message(e), 'err'), ''));
+      log(`стало: ${request}:${now}`);
+      const got = now.startsWith(`61${request.slice(2)}`) ? now.slice(4) : null;
+      const same = got?.startsWith(data);
+      said.push(h('div', { class: same ? 'ok' : 'warn' }, same ? 'Прочитано назад: збігається із записаним.'
+        : got === null ? 'Після запису блок не віддав даних: звірити не вийшло.' : got.startsWith(old) ? 'Прочитано назад: у блоці те, що було до запису.' : `Прочитано назад: у блоці інше, ніж записане: ${got}.`));
+    }
+    result.replaceChildren(...said);
+  });
   const showUndo = () => {
-    const all = loadKept<OldRecord>(keptStore, key);
+    const all = loadKept<OldRecord>(store, key);
     undo.replaceChildren(...all.map((o) => h('div', { class: 'row' }, h('button', { onclick: act(async () => {
       const c = def.commands[o.command];
       const now = await session.link.request(o.request, { cache: false });
       if (!now.startsWith(`61${o.request.slice(2)}`) || now.length < 4 + o.data.length) throw new Error('блок не віддав теперішніх даних: повернення не зроблено');
       await write(c, o.request, o.data, 'Повернути дані до першого запису?', [h('p', {}, `Прочитані ${o.at}.`), h('p', { class: 'muted small' }, 'Зараз у блоці:'), h('pre', {}, now.slice(4)), h('p', { class: 'muted small' }, 'Стане:'), h('pre', {}, o.data)], now.slice(4, 4 + o.data.length));
-    }, result) }, `Повернути дані від ${o.at} (${o.request})`))), all.length ? h('div', { class: 'row' }, forget(key, showUndo)) : '');
+    }, result) }, `Повернути дані від ${o.at} (${o.request})`))), all.length ? h('div', { class: 'row' }, forget(ctx, key, showUndo)) : '');
   };
 
   const press = async (n: number, label: string) => {

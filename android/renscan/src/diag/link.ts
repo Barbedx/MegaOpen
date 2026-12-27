@@ -61,11 +61,47 @@ export type Copy = { keep: () => void } | { none: string };
 /** The copy did not get to the disk: nothing was sent. */
 export class NotKept extends Error {}
 
+/** A write was stopped (Back) before this request: it did not leave. */
+export class Stopped extends Error {
+  constructor() {
+    super('зупинено: далі не надсилали');
+  }
+}
+
+/** Does it change the block (a write, an order, a test, a clear)? */
+export const changes = (req: string): boolean => needsArm(req) && !READ_SERVICES.includes(req.replace(/\s/g, '').slice(0, 2));
+
+/** One running write: its block, its session, from the first request to the last. */
+export interface Op {
+  stopped: boolean;
+}
+const running = new Set<Op>();
+/** How many writes were begun since the page opened. */
+export const begun = { n: 0 };
+/** Whatever is being written starts no further request; the one on its way is waited for. */
+export function stopWrites(): void {
+  for (const op of running) op.stopped = true;
+}
+
+/** What the requests of a write go by: the block and the session the write began with, whatever is opened meanwhile. */
+export interface WriteLink {
+  /** `anyway`: also after a stop (the request that ends a test). */
+  request(req: string, opts?: { cache?: boolean; delayMs?: number; anyway?: boolean }): Promise<string>;
+  startSession(req: string): Promise<string>;
+}
+
 /** The one door by which a block is changed: the copy is on the disk first, then the requests go. A link holds one. */
 export class WriteGate {
-  private open = 0;
+  private op: Op | null = null;
+  private done: Promise<unknown> = Promise.resolve();
 
-  async run<T>(copy: Copy, fn: () => Promise<T>): Promise<T> {
+  /** Resolves when nothing is being written. */
+  async free(): Promise<void> {
+    while (this.op) await this.done;
+  }
+
+  async run<T>(copy: Copy, fn: (op: Op) => Promise<T>): Promise<T> {
+    if (this.op) throw new NotKept('Запис не зроблено: попередній запис ще йде.');
     if ('keep' in copy) {
       try {
         copy.keep();
@@ -73,17 +109,24 @@ export class WriteGate {
         throw new NotKept(`Запис не зроблено, у блок нічого не надіслано: ${e instanceof Error ? e.message : String(e)}.`);
       }
     }
-    this.open++;
+    const op: Op = { stopped: false };
+    let end!: () => void;
+    this.done = new Promise<void>((r) => (end = r));
+    this.op = op;
+    running.add(op);
+    begun.n++;
     try {
-      return await fn();
+      return await fn(op);
     } finally {
-      this.open--;
+      this.op = null;
+      running.delete(op);
+      end();
     }
   }
 
-  /** A request that changes something, sent past the door, does not leave. */
-  check(req: string): void {
-    if (this.open === 0 && needsArm(req) && !READ_SERVICES.includes(req.slice(0, 2))) throw new NotKept(`Запис не зроблено: ${req} іде без копії старих значень.`);
+  /** A request that changes something, sent past the door (not by the running write itself), does not leave. */
+  check(req: string, op: Op | null): void {
+    if ((!op || op !== this.op) && changes(req)) throw new NotKept(`Запис не зроблено: ${req} іде без копії старих значень.`);
   }
 }
 
@@ -97,8 +140,13 @@ export interface DiagLink {
   clearCache(): void;
   /** (Re)open the diagnostic session; also remembered for keep-alive. */
   startSession(req: string): Promise<string>;
-  /** Send what changes the block: only inside `fn`, and only after `copy` is kept ([WriteGate]). */
-  modify<T>(copy: Copy, fn: () => Promise<T>): Promise<T>;
+  /**
+   * Send what changes the block: only inside `fn`, only by the link it is given, and only after `copy` is kept
+   * ([WriteGate]). Meanwhile no other block is opened or asked, and the session stays.
+   */
+  modify<T>(copy: Copy, fn: (to: WriteLink) => Promise<T>): Promise<T>;
+  /** The same link bound to the block open now: its requests never go to another one. */
+  pin(): DiagLink;
   /** Run with the longest adapter timeout: for commands whose answer may take a while. */
   slow<T>(fn: () => Promise<T>): Promise<T>;
 }
@@ -124,9 +172,18 @@ export class DemoLink implements DiagLink {
     return req ? this.request(req) : Promise.resolve('');
   }
 
-  async request(req: string): Promise<string> {
+  pin(): DiagLink {
+    return this;
+  }
+
+  request(req: string): Promise<string> {
+    return this.answer(req, null);
+  }
+
+  private async answer(req: string, op: Op | null, anyway = false): Promise<string> {
     req = req.replace(/\s/g, '').toUpperCase();
-    this.gate.check(req);
+    this.gate.check(req, op);
+    if (op?.stopped && !anyway) throw new Stopped();
     this.sent.push(req);
     const rec = this.dump.get(req);
     if (rec !== undefined) return rec;
@@ -138,8 +195,8 @@ export class DemoLink implements DiagLink {
     return sid + req.slice(2);
   }
 
-  modify<T>(copy: Copy, fn: () => Promise<T>): Promise<T> {
-    return this.gate.run(copy, fn);
+  modify<T>(copy: Copy, fn: (to: WriteLink) => Promise<T>): Promise<T> {
+    return this.gate.run(copy, (op) => fn({ request: (r, o) => this.answer(r, op, o?.anyway), startSession: (r) => (r ? this.answer(r, op) : Promise.resolve('')) }));
   }
 
   slow<T>(fn: () => Promise<T>): Promise<T> {

@@ -3,18 +3,18 @@ import { ecuEntries, loadEcuDef, type Command, type DataRef, type EcuDef, type S
 import { readDataRef } from '../db/values';
 import { graft } from '../db/graft';
 import { functionOffered, hasNoStop, isActuatorTest, offerOf, offeredRefs, screenOffered } from '../diag/offer';
-import { currentInput, hollow, keepRest, readBefore, replaces, touched, unread, verify, writeId, type Before, type Touched, type Verdict } from '../diag/before';
-import { blockKey, keepFirst, keptStore, loadKept, saidBy, type First } from '../diag/kept';
+import { closed, currentInput, keepRest, readBefore, replaces, restore, touched, typedSize, unread, verify, writeId, type Before, type Touched, type Verdict } from '../diag/before';
+import { blockKey, keepFirst, loadKept, saidBy, storeOf, UNNAMED, type First } from '../diag/kept';
 import { RISK_TEXT, risksOf } from '../diag/risk';
 import { boardNever } from '../diag/boardLink';
 import { browserXml } from '../db/xml';
 import { DemoLink, negativeText, type Copy } from '../diag/link';
 import { canTarget, isoTarget, type Car, type CarEcu, saveCar } from '../diag/scan';
 import { WATCH_NO, watchAsk, watchedAs, type WatchAsk } from '../diag/watch';
-import { demoShape, EcuSession, encodeParam, faultCount, parseDump, udsStatusBits, type CodeInfo, type CommandResult, type FaultHit, type FaultList, type ParamType } from '../diag/session';
+import { demoShape, EcuSession, encodeParam, faultCount, parseDump, udsStatusBits, type CodeInfo, type CommandPlan, type CommandResult, type Step, type FaultHit, type FaultList, type ParamType } from '../diag/session';
 import { ddtMenu } from './ddtViews';
 import { scenarioScreen } from './scenarioViews';
-import { act, armRow, boardArmFor, confirm, db, dialog, h, host, log, message, needDb, needLink, push, refresh, relang, say, settings, sleep, texts, toast, type Text, type View } from './core';
+import { act, armRow, boardArmFor, confirm, db, dialog, h, hold, host, log, message, needDb, needFree, needLink, push, refresh, relang, say, settings, sleep, stopping, texts, toast, type Text, type View } from './core';
 
 export interface EcuCtx {
   car: Car;
@@ -23,7 +23,7 @@ export interface EcuCtx {
   session: EcuSession;
   /** Active mask states, or null when the ECU has no masks (then nothing is hidden). */
   masks: Set<string> | null;
-  /** This block of this car (diag/kept.ts): what a write keeps is its alone. */
+  /** This block of this car (diag/kept.ts): what a write keeps is its alone. '' it did not name itself: nothing is written. */
   block: string;
 }
 
@@ -93,6 +93,7 @@ function toggleFav(ecuName: string, ref: DataRef): boolean {
 
 /** Connect to an ECU of a saved car and open its menu. */
 export async function openEcu(car: Car, ecu: CarEcu): Promise<void> {
+  needFree();
   const { pack, index } = needDb();
   const info = index.ecus[ecu.name];
   if (!info || !ecuEntries(pack, info)) throw new Error(`у базі немає опису блока ${ecu.name}`);
@@ -126,7 +127,8 @@ export async function openEcu(car: Car, ecu: CarEcu): Promise<void> {
   // The same objects, new texts: every view of this ECU, whatever part of the definition it
   // holds, reads its labels from them when it is drawn.
   relang.ecu = async () => graft(def, await loadEcuDef(pack, info, await texts(), browserXml));
-  const block = blockKey(car.id, ecu.tx, await saidBy((r) => session.link.request(r)));
+  const said = await saidBy((r) => session.link.request(r));
+  const block = said === null ? '' : blockKey(car.id, ecu.tx, said);
   push(ecuView({ car, ecu, def, session, masks, block }));
 }
 
@@ -434,13 +436,14 @@ function faultsView(ctx: EcuCtx): View {
       saveCar(ctx.car);
       const erase = def.commands[def.eraseCommand];
       const clear = h('button', { class: 'danger', disabled: !erase, onclick: act(async () => {
-            if (!(await confirm('Стерти несправності?', 'Блок забуде всі запам\'ятовані несправності. Присутні з\'являться знову.', 'Стерти', true))) return;
+            if (!(await confirm('Стерти несправності?', 'Блок забуде всі запам\'ятовані несправності, копії не буде: назад їх не повернути. Присутні з\'являться знову.', 'Стерти', true))) return;
             const plan = await session.planCommand(erase);
             if (!(await boardArmFor(session.preview(plan, '')))) return;
-            const res = await session.execCommand(plan, '', { none: 'стирання несправностей' });
-            for (const s of res.steps) log(`стирання: ${s.request} -> ${s.response || 'немає відповіді'} ${negativeText(s.response)}`);
-            toast(res.ok ? 'несправності стерто' : `блок відмовив: ${negativeText(res.steps[res.steps.length - 1]?.response ?? '') || 'немає відповіді'}`, !res.ok);
-            refresh();
+            const res = await hold(() => session.execCommand(plan, '', { none: 'стирання несправностей' }));
+            inLogSteps('стирання: ', res);
+            const bad = res.steps.find((s) => !s.ok);
+            toast(res.ok ? 'несправності стерто' : bad ? stepText(bad) : 'зупинено', !res.ok);
+            refresh(); // what the block has now is read again, whatever it answered
           }) }, 'Стерти несправності');
       root.append(h('div', { class: 'row' }, h('button', { onclick: () => refresh() }, 'Оновити'), clear));
       if (!erase) root.append(h('p', { class: 'muted small' }, 'У цього блока немає команди стирання.'));
@@ -505,10 +508,10 @@ function faultView(ctx: EcuCtx, hit: FaultHit): View {
 // --- what a command changed: kept per car, block and command, the first one ---------------------
 
 /** Forgets what was kept before the first write: the next write keeps the block's values anew. */
-export function forget(key: string, redraw: () => void): HTMLElement {
+export function forget(ctx: EcuCtx, key: string, redraw: () => void): HTMLElement {
   return h('button', { class: 'small-btn', onclick: act(async () => {
     if (!(await confirm('Забути ці значення?', 'Це те, що було в блоці перед першим записом. Перед наступним записом збережеться те, що в блоці тоді.', 'Забути', true))) return;
-    keptStore.removeItem(key);
+    storeOf(ctx.session.link).removeItem(key);
     redraw();
   }) }, 'Забути');
 }
@@ -516,29 +519,43 @@ const localTime = (): string => new Date(Date.now() - new Date().getTimezoneOffs
 const inLog = (b: Before): string =>
   `${b.rows.map((r) => `${r.code}=${r.text || '?'}`).join(', ')} · ${Object.entries(b.raw).map(([q, a]) => `${q}:${a}`).join(' ')}`;
 
+/** Of the first write: what it sent and the value picked, by which the way back is made. */
+interface Sent extends First {
+  sent?: string[];
+  input?: string;
+}
+
 /** The values before a command (kept in the app's file and the log), and what became of them. */
 export class Kept {
   readonly el = h('div', {});
   private readonly ctx: EcuCtx;
   private readonly key: string;
+  private readonly undo: ((first: Before & Sent) => HTMLElement) | null;
   readonly what: Touched;
-  constructor(ctx: EcuCtx, name: string) {
+  /** `undo`: the way back from what the block had first, as a button or in words. */
+  constructor(ctx: EcuCtx, name: string, undo: ((first: Before & Sent) => HTMLElement) | null = null) {
     this.ctx = ctx;
+    this.undo = undo;
     this.key = `before.${ctx.block}.${ctx.def.info.name}.${name}`;
     this.what = touched(ctx.def, name);
     this.show(this.first);
   }
 
   /** What the block had before the first of these writes. */
-  private get first(): Before | null {
-    return loadKept<Before & First>(keptStore, this.key)[0] ?? null;
+  private get first(): (Before & Sent) | null {
+    return loadKept<Before & Sent>(storeOf(this.ctx.session.link), this.key)[0] ?? null;
   }
 
-  /** What stops a write: the base can read what it changes, and the block did not answer. '' nothing; a test changes nothing kept. */
+  /** What stops a write: some of what it changes was not read, so the copy would not be whole. '' nothing; a test changes nothing kept. */
   stop(command: Command, b: Before | null): string {
-    const no = !b ? [] : replaces(this.ctx.def, command) ? unread(this.ctx.def, this.what, b)
+    const writes = replaces(this.ctx.def, command);
+    if (writes && !this.ctx.block) return UNNAMED;
+    const no = !b ? [] : writes ? unread(this.ctx.def, this.what, b)
       : this.any && !Object.keys(b.raw).length && !isActuatorTest(this.ctx.def, command.name) ? ['жодної відповіді'] : [];
-    return no.length ? `Запис не зроблено: блок не віддав теперішніх даних (${no.join(', ')}), тож повернути їх було б нізвідки.` : '';
+    if (!no.length) return '';
+    const hidden = no.filter((r) => b?.secret?.includes(r));
+    return hidden.length ? `Запис не зроблено: теперішніх даних (${hidden.join(', ')}) застосунок не читає, у цій відповіді секрети ключа. Копія була б неповна.`
+      : `Запис не зроблено: блок не віддав теперішніх даних (${no.join(', ')}), тож повернути їх було б нізвідки.`;
   }
 
   get any(): boolean {
@@ -549,11 +566,11 @@ export class Kept {
     return readBefore(this.ctx.session, this.what, localTime());
   }
 
-  /** What the link keeps before the command goes ([WriteGate]). */
-  copy(b: Before | null): Copy {
+  /** What the link keeps before the command goes ([WriteGate]); `sent`: the requests it goes by. */
+  copy(b: Before | null, sent: string[], input = ''): Copy {
     if (!b || !Object.keys(b.raw).length) return { none: this.any ? 'блок не віддав значень' : 'база не має чим їх прочитати' };
     return { keep: () => {
-      keepFirst(keptStore, this.key, [{ ...b, id: 'first' }]);
+      keepFirst<Before & Sent>(storeOf(this.ctx.session.link), this.key, [{ ...b, id: 'first', sent, input }]);
       log(`було: ${inLog(b)}`);
       this.show(b);
     } };
@@ -561,10 +578,14 @@ export class Kept {
 
   /** The block may be starting again after the command: a few tries, then what there is. */
   async after(before: Before): Promise<Before> {
-    let now = await this.read();
-    for (let i = 0; i < 5 && Object.keys(now.raw).length === 0; i++) {
+    const read = () => this.read().catch((e: unknown): Before => {
+      log(message(e), 'err');
+      return { ...before, rows: before.rows.map((r) => ({ ...r, text: '' })), raw: {} };
+    });
+    let now = await read();
+    for (let i = 0; i < 5 && Object.keys(now.raw).length === 0 && !stopping(); i++) {
       await sleep(1000);
-      now = await this.read();
+      now = await read();
     }
     this.show(before, now);
     log(`стало: ${inLog(now)}`);
@@ -589,7 +610,7 @@ export class Kept {
       h('details', { class: 'muted small' }, h('summary', {}, `Усе, що збережено${rest.length ? `: ще ${rest.length}` : ''}`),
         h('div', { class: 'list' }, ...rest),
         h('pre', {}, Object.entries(b.raw).map(([q, a]) => `${q}: ${a}`).join('\n'))),
-      ...(first ? [h('div', { class: 'row' }, forget(this.key, () => this.show(null)))] : []),
+      ...(first ? [h('div', { class: 'row' }, this.undo?.(first) ?? null, forget(this.ctx, this.key, () => this.show(null)))] : []),
     );
   }
 }
@@ -600,7 +621,7 @@ const VERDICT: Record<Verdict['st'], string> = {
   unknown: 'База не дає способу звірити запис з прочитаним.',
 };
 function verdictBox(v: Verdict, now: Before): HTMLElement {
-  if (Object.keys(now.raw).length === 0) return h('div', { class: 'warn' }, 'Після запису блок не віддав значень: звірити не вийшло.');
+  if (Object.keys(now.raw).length === 0) return h('div', { class: 'warn' }, 'Після запису блок не віддав значень: звірити не вийшло. Відкрийте цей екран ще раз і порівняйте з «Було».');
   return h('div', { class: v.st === 'same' ? 'ok' : 'warn' },
     v.st === 'unknown' ? `${VERDICT.unknown} ${v.changed ? `Змінилось значень: ${v.changed}, вони нижче.` : 'Жодне з прочитаних значень не змінилось.'}` : VERDICT[v.st]);
 }
@@ -611,6 +632,121 @@ export function refusal(rsp: string): string {
   const t = negativeText(rsp);
   if (!t) return '';
   return `Блок відмовив, ${t}.${NEEDS_KEY.includes(rsp.slice(4, 6)) ? ' Для цього блок вимагає доступу, якого в базі pyren немає. Застосунок його не підбирає.' : ''}`;
+}
+
+/** One request that did not end as wanted, in words. */
+export function stepText(s: Step): string {
+  if (s.ok) return s.status;
+  if (s.end === 'running') return s.why || s.status;
+  if (/^7F..78/.test(s.response)) return 'Блок прийняв запит, але не сказав, чи виконав його.';
+  if (s.why) return `${s.why.replace(/^./, (c) => c.toUpperCase())}.${s.end === 'unknown' ? ' Чи дійшов запит до блока, невідомо.' : ''}`;
+  if (s.response) return refusal(s.response) || s.status || `Блок відповів: ${s.response}`;
+  return s.request.startsWith('11') ? 'Блок не відповів: після скидання він міг перезапуститись. Звірте значення нижче.' : 'Блок не відповів. Перевірте, чи ввімкнено запалювання.';
+}
+const inLogSteps = (what: string, r: CommandResult): void => {
+  for (const s of r.steps) log(`${what}${s.request} -> ${s.response || s.why || 'немає відповіді'} ${s.status} ${negativeText(s.response)}`);
+  if (r.left.length) log(`${what}не надіслано: ${r.left.join(' ')}`);
+};
+/** The block has, or may have, done something of it: what it holds now is worth reading. */
+export const mayHaveDone = (r: CommandResult): boolean => r.steps.some((s) => s.end !== 'refused');
+
+/** What became of the requests: how many were done, which is not known, which never left. */
+export function outcome(r: CommandResult, writes: boolean): HTMLElement[] {
+  const all = r.steps.length + r.left.length;
+  const done = r.steps.filter((s) => s.ok).length;
+  const unknown = r.steps.some((s) => s.end === 'unknown');
+  const word = writes ? 'Записано' : 'Виконано';
+  const part = done > 0 ? `${word} частково: ${done} з ${all}` : '';
+  const head = r.ok ? 'Виконано'
+    : unknown ? `Невідомо, чи ${writes ? 'записано' : 'виконано'}${part ? `. ${part}` : ''}`
+      : r.running ? (r.stopped ? 'Зупинено: тест міг ще тривати' : 'Блок ще виконує тест, результату не дочекались')
+        : part || (r.stopped ? 'Зупинено, нічого не надіслано' : 'Не виконано');
+  return [
+    h('h3', {}, head),
+    ...r.steps.map((s) => h('div', { class: s.ok ? 'ok' : s.end === 'refused' ? 'error' : 'warn' }, h('pre', {}, `${s.request}\n→ ${s.response || 'немає відповіді'}`), stepText(s) || null)),
+    ...(r.left.length ? [h('div', { class: 'warn' }, 'Не надіслано:', h('pre', {}, r.left.join('\n')))] : []),
+  ];
+}
+
+/**
+ * A command from its button to what the block has after it: what is there now is read and kept, the question is asked,
+ * the requests go to this block alone, and after anything but a plain refusal it is all read again.
+ */
+export interface Job {
+  title: string;
+  yes?: string;
+  plan: CommandPlan;
+  param: string;
+  /** The requests, once the block's present values are read. */
+  reqs: (before: Before | null) => string[];
+  /** The base's name of the value picked, '' none. */
+  input?: string;
+  body: (before: Before | null) => (HTMLElement | null)[];
+}
+export async function perform(ctx: EcuCtx, command: Command, kept: Kept, job: Job, result: HTMLElement): Promise<{ res: CommandResult; before: Before | null; after: Before | null } | null> {
+  return hold(async () => {
+    const before = kept.any ? await kept.read() : null;
+    const stop = closed(ctx.def, command) || kept.stop(command, before);
+    if (stop) {
+      result.replaceChildren(h('div', { class: 'error' }, stop));
+      return null;
+    }
+    const reqs = job.reqs(before);
+    const ok = await dialog(job.title, [...risks(ctx, command), ...job.body(before), h('p', { class: 'muted small' }, 'Буде надіслано:'), h('pre', {}, reqs.join('\n'))],
+      [{ label: 'Скасувати' }, { label: job.yes ?? 'Виконати', danger: true }]);
+    if (ok !== 1 || !(await boardArmFor(reqs))) return null;
+    log(`# команда ${command.codeMR} ${command.label}`);
+    const live = h('pre', {}, reqs[0]);
+    result.replaceChildren(h('h3', {}, 'Виконується…'), live);
+    let res: CommandResult;
+    try {
+      res = await ctx.session.execCommand(job.plan, job.param, kept.copy(before, reqs, job.input), (req, rsp, status) => {
+        live.textContent = `${req}\n→ ${rsp || 'немає відповіді'}${status ? ` · ${status}` : ''}`;
+      }, reqs);
+    } catch (e) {
+      result.replaceChildren(h('h3', {}, 'Не виконано'), h('div', { class: 'error' }, message(e)));
+      throw e;
+    }
+    inLogSteps('', res);
+    const writes = reqs.some((r) => writeId(r) !== '');
+    const said = outcome(res, writes);
+    let after: Before | null = null;
+    if (before && mayHaveDone(res)) {
+      result.replaceChildren(...said, h('p', { class: 'muted' }, 'Читаю назад…'));
+      after = await kept.after(before);
+      const went = res.steps.filter((s) => s.end !== 'refused').map((s) => s.request);
+      if (writes) said.push(verdictBox(verify(command, went, res.left.length ? '' : job.input ?? '', before, after), after));
+    }
+    result.replaceChildren(...said);
+    return { res, before, after };
+  });
+}
+
+/**
+ * The way back of a command: its first write's requests with the record the block had then, or the value of its list
+ * the block had then. In words when neither can be told.
+ */
+export function wayBack(ctx: EcuCtx, command: Command, first: Before & Sent, kept: () => Kept, result: HTMLElement): HTMLElement {
+  const { def, session } = ctx;
+  const old = currentInput(command, first);
+  const whole = first.sent ? restore(first.sent, first) : null;
+  if (!whole && !old) {
+    return h('p', { class: 'muted small grow' }, replaces(def, command)
+      ? 'Кнопкою це не повернути: блок віддає ці дані не в тому вигляді, у якому їх пише команда. Щоб повернути, виконайте команди з тими значеннями, що під «Було».'
+      : 'Кнопкою це не повернути.');
+  }
+  return h('button', { class: 'danger', onclick: act(async () => {
+    const plan = await session.planCommand(command);
+    const param = whole ? '' : session.inputParam(plan, old);
+    await perform(ctx, command, kept(), {
+      title: 'Повернути, як було до першого запису?', plan, param, input: old,
+      reqs: () => whole ?? keepRest(def, command, session.preview(plan, param), first),
+      body: (now) => [
+        h('p', {}, `Прочитане ${first.at.slice(0, 16).replace('T', ' ')}.`),
+        h('div', { class: 'list' }, ...first.rows.slice(0, first.own).map((r, i) => h('div', { class: 'item' }, h('span', { class: 'grow small' }, r.label), h('span', { class: 'value' }, `${now?.rows[i]?.text || '—'} → ${r.text || '—'}`)))),
+      ],
+    }, result);
+  }, result) }, 'Повернути, як було');
 }
 
 export const risks = (ctx: EcuCtx, command: Command) => risksOf(ctx.def, command).map((r) => h('div', { class: r === 'airbag' ? 'error' : 'warn' }, RISK_TEXT[r]));
@@ -631,8 +767,11 @@ async function vinScenario(ctx: EcuCtx, command: Command, root: HTMLElement): Pr
   const ident = byCodeMR(def.identifications, params.identVIN ?? '');
   if (!write) throw new Error('у блоці немає команди запису VIN');
   const msg = (key: string) => db.texts[params[key] ?? ''] ?? '';
+  const no = closed(def, write);
+  if (no) return void root.append(h('div', { class: 'error' }, no));
 
-  const kept = new Kept(ctx, write.name);
+  const result = h('div', {});
+  const kept: Kept = new Kept(ctx, write.name, (first) => wayBack(ctx, write, first, () => kept, result));
   const current = h('span', { class: 'value' }, '…');
   const showVin = async (): Promise<string> => {
     if (!ident) return '';
@@ -642,7 +781,6 @@ async function vinScenario(ctx: EcuCtx, command: Command, root: HTMLElement): Pr
     return r?.ok ? r.text : '';
   };
   const input = h('input', { placeholder: 'новий VIN, 17 знаків', autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, maxlength: 17 });
-  const result = h('div', {});
   let writeVin!: HTMLButtonElement;
   root.append(
     msg('TextTitre') ? h('p', {}, msg('TextTitre')) : '',
@@ -653,31 +791,17 @@ async function vinScenario(ctx: EcuCtx, command: Command, root: HTMLElement): Pr
       const plan = await session.planCommand(write);
       const param = encodeParam(input.value, 'VIN', 0);
       const vin = input.value.trim().toUpperCase();
-      const reqs = session.preview(plan, param);
       const old = await showVin();
-      const before = await kept.read();
-      const stop = kept.stop(write, before);
-      if (stop) return void result.replaceChildren(h('div', { class: 'error' }, stop));
-      const ok = await dialog('Записати VIN?', [
-        ...risks(ctx, command),
+      const did = await perform(ctx, write, kept, { title: 'Записати VIN?', yes: 'Записати', plan, param, reqs: () => session.preview(plan, param), body: () => [
         command.prerequisite ? h('div', { class: 'warn' }, command.prerequisite) : null,
         h('div', { class: 'list' },
           h('div', { class: 'item' }, h('span', { class: 'grow' }, 'Зараз у блоці'), h('span', { class: 'value' }, old || 'не прочитано')),
           h('div', { class: 'item' }, h('span', { class: 'grow' }, 'Буде записано'), h('span', { class: 'value' }, vin))),
         old ? null : h('div', { class: 'warn' }, 'У блоці зараз немає VIN, який можна показати: блок порожній або база не вміє його прочитати.'),
-        h('p', { class: 'muted small' }, 'Буде надіслано:'), h('pre', {}, reqs.join('\n')),
-      ], [{ label: 'Скасувати' }, { label: 'Записати', danger: true }]);
-      if (ok !== 1 || !(await boardArmFor(reqs))) return;
-      log(`# запис VIN ${command.codeMR}: ${old || '?'} -> ${vin}`);
-      const res = await session.execCommand(plan, param, kept.copy(before));
-      for (const s of res.steps) log(`${s.request} -> ${s.response || 'немає відповіді'} ${negativeText(s.response)}`);
+      ] }, result);
+      if (!did?.after) return;
       const got = await showVin();
-      const last = res.steps[res.steps.length - 1]?.response ?? '';
-      if (res.ok) await kept.after(before);
-      result.replaceChildren(
-        h('div', { class: res.ok ? 'ok' : 'error' }, res.ok ? 'Блок прийняв запис.' : refusal(last) || 'Блок не відповів на запис.'),
-        res.ok ? h('div', { class: got === vin ? 'ok' : 'warn' }, got === vin ? `Прочитано назад: ${got}, збігається.` : got ? `Прочитано назад: ${got}. Це не те, що записано.` : 'Після запису VIN не прочитався: звірити не вийшло.') : '',
-      );
+      result.append(h('div', { class: got === vin ? 'ok' : 'warn' }, got === vin ? `Прочитано назад: ${got}, збігається.` : got ? `Прочитано назад: ${got}. Це не те, що записано.` : 'Після запису VIN не прочитався: звірити не вийшло.'));
     }, result) }, 'Записати VIN'))),
     result,
     kept.el,
@@ -701,6 +825,7 @@ function commandView(ctx: EcuCtx, command: Command): View {
     command.prerequisite
       ? h('div', { class: 'warn' }, command.prerequisite)
       : test ? h('div', { class: 'warn' }, 'Запалювання ввімкнено, двигун заглушено, авто стоїть.') : null,
+    test ? h('p', { class: 'muted small' }, 'Тест нічого не записує в блок: копії немає, повертати нічого.') : null,
     test && hasNoStop(ctx.def, command.name) ? h('p', { class: 'muted small' }, 'Команди зупинки для цього тесту в базі немає.') : null,
   ];
   return {
@@ -720,11 +845,9 @@ function commandView(ctx: EcuCtx, command: Command): View {
         root.append(h('div', { class: 'error' }, `Плата MegaOpen не пропускає цю команду (${never.join(', ')}). Потрібна нова прошивка плати.`));
         return;
       }
-      if (hollow(ctx.def, command)) {
-        root.append(h('div', { class: 'error' }, `Запис закрито: у базі він без значень, у блок пішли б нулі (${plan.services.map((s) => s.request).join(', ')}).`));
-        return;
-      }
-      const kept = new Kept(ctx, command.name);
+      const no = closed(ctx.def, command);
+      const result = h('div', {});
+      const kept: Kept = new Kept(ctx, command.name, writes ? (first) => wayBack(ctx, command, first, () => kept, result) : null);
 
       let cleanup: void | (() => void);
       if (command.datarefs.length) {
@@ -736,6 +859,7 @@ function commandView(ctx: EcuCtx, command: Command): View {
       const inputs = Object.entries(command.inputs).sort(([a], [b]) => a.localeCompare(b));
       let chosen = '';
       const choice = h('div', { class: 'list' });
+      const typedNow = plan.needsTyped && !plan.size && kept.any ? await kept.read() : null;
       const now = inputs.length && kept.any ? currentInput(command, await kept.read()) : '';
       for (const [value, label] of inputs) {
         const b = h('button', { class: 'item', onclick: () => {
@@ -747,65 +871,46 @@ function commandView(ctx: EcuCtx, command: Command): View {
       }
       const type = h('select', {}, ...(['HEX', 'DEC', 'ASCII', 'VIN'] as ParamType[]).map((x) => h('option', {}, x)));
       const first = ctx.def.services[command.serviceIds.find((id) => ctx.def.services[id]?.params.length) ?? ''];
-      type.value = first?.startReq.toUpperCase().startsWith('3B81') ? 'VIN' : first?.params[0]?.type === 'a' ? 'ASCII' : 'HEX';
-      const typed = h('input', { placeholder: plan.size ? `значення, ${plan.size} байт(ів)` : 'значення', autocapitalize: 'characters', autocomplete: 'off', spellcheck: false });
+      const isVin = /^(3B81|2EF190)/i.test(first?.startReq ?? '');
+      if (isVin) type.disabled = true;
+      type.value = isVin ? 'VIN' : first?.params[0]?.type === 'a' ? 'ASCII' : 'HEX';
+      // A value of a wrong length would shift the record: without one known, nothing is typed.
+      const size = isVin ? 0 : plan.size || typedSize(ctx.def, command, typedNow);
+      const noSize = plan.needsTyped && writes && !isVin && !size && !no
+        ? 'Запис закрито: ні база, ні блок не кажуть, скільки байтів має це значення.' : '';
+      const typed = h('input', { placeholder: size ? `значення, ${size} байт(ів)` : 'значення', autocapitalize: 'characters', autocomplete: 'off', spellcheck: false });
       if (inputs.length) root.append(h('h3', {}, 'Вибери значення'), choice);
       if (plan.needsTyped) root.append(h('h3', {}, 'Параметр'), h('div', { class: 'row' }, type, typed));
 
-      const result = h('div', {});
       const run = h('button', { class: 'danger', onclick: act(async () => {
+        // The record a value is packed into is read now, not when the screen was opened.
+        const fresh = await session.planCommand(command);
         let param = '';
         if (inputs.length) {
           if (!chosen) throw new Error('спершу вибери значення');
-          param = session.inputParam(plan, chosen);
+          param = session.inputParam(fresh, chosen);
         } else if (plan.needsTyped) {
-          param = encodeParam(typed.value, type.value as ParamType, plan.size);
+          param = encodeParam(typed.value, type.value as ParamType, size);
         }
-        const before = kept.any ? await kept.read() : null;
-        const stop = kept.stop(command, before);
-        if (stop) return void result.replaceChildren(h('div', { class: 'error' }, stop));
-        const reqs = keepRest(ctx.def, command, session.preview(plan, param), before);
-        const own = before?.rows.slice(0, before.own) ?? [];
-        const unread = own.filter((r) => !r.text).length;
-        const more = before ? before.rows.length - before.own : 0;
-        const ok = await dialog(
-          test ? 'Запустити тест?' : 'Виконати команду?',
-          [h('p', {}, command.label), ...conditions(),
+        await perform(ctx, command, kept, {
+          title: test ? 'Запустити тест?' : 'Виконати команду?', plan: fresh, param, input: inputs.length ? chosen : '',
+          reqs: (before) => keepRest(ctx.def, command, session.preview(fresh, param), before),
+          body: (before) => {
+            const own = before?.rows.slice(0, before.own) ?? [];
+            const unread = own.filter((r) => !r.text).length;
+            const more = before ? before.rows.length - before.own : 0;
+            return [h('p', {}, command.label), ...conditions().slice(risks(ctx, command).length),
             isReset ? h('div', { class: 'warn' }, 'Скинуті навчені значення назад не записати: блок навчається наново. Теперішні збережуться на цьому екрані для порівняння.') : null,
             own.length ? h('div', { class: 'list' }, ...own.map((r) => h('div', { class: 'item' }, h('span', { class: 'grow small' }, r.label), h('span', { class: 'value' }, r.text || 'не прочитано')))) : null,
             unread ? h('div', { class: 'warn' }, `Не прочитано значень: ${unread}. Їх не буде з чим порівняти.`) : null,
             more ? h('p', { class: 'muted small' }, `Перед записом збережеться ще ${more} значень цих самих даних блока.`) : null,
-            writes && !Object.keys(before?.raw ?? {}).length ? h('div', { class: 'warn' }, 'Теперішнього значення не прочитано: зберегти й звірити його не вийде.') : null,
-            h('p', { class: 'muted small' }, 'Буде надіслано:'), h('pre', {}, reqs.join('\n'))],
-          [{ label: 'Скасувати' }, { label: 'Виконати', danger: true }],
-        );
-        if (ok !== 1 || !(await boardArmFor(reqs))) return;
-        log(`# команда ${command.codeMR} ${command.label}`);
-        const live = h('pre', {}, reqs[0]);
-        result.replaceChildren(h('h3', {}, 'Виконується…'), live);
-        let res: CommandResult;
-        try {
-          res = await session.execCommand(plan, param, kept.copy(before), (req, rsp, status) => {
-            live.textContent = `${req}\n→ ${rsp || 'немає відповіді'}${status ? ` · ${status}` : ''}`;
-          }, reqs);
-        } catch (e) {
-          result.replaceChildren(h('h3', {}, 'Не виконано'), h('div', { class: 'error' }, message(e)));
-          throw e;
-        }
-        result.replaceChildren(
-          h('h3', {}, res.running ? 'Блок ще виконує тест, результату не дочекались' : res.ok ? 'Виконано' : res.steps.some((s) => s.ok) ? `Виконано частково: ${res.steps.filter((s) => s.ok).length} з ${res.steps.length}` : 'Не виконано'),
-          ...res.steps.map((s) =>
-            h('div', { class: s.ok ? 'ok' : res.running ? 'warn' : 'error' },
-              h('pre', {}, `${s.request}\n→ ${s.response || 'немає відповіді'}`),
-              refusal(s.response) || s.status || (s.response ? null : isReset ? 'Блок не відповів: після скидання він міг перезапуститись. Звірте значення нижче.' : 'Блок не відповів. Перевірте, чи ввімкнено запалювання.'))),
-        );
-        for (const s of res.steps) log(`${s.request} -> ${s.response || 'немає відповіді'} ${s.status} ${negativeText(s.response)}`);
-        if (before && res.steps.some((s) => s.ok)) {
-          const after = await kept.after(before);
-          if (writes) result.append(verdictBox(verify(command, reqs, inputs.length ? chosen : '', before, after), after));
-        }
-      }) }, 'Виконати');
-      root.append(h('div', { class: 'row' }, run), ...[armRow([{ el: run }])].filter((x) => x !== null), result, kept.el, h('p', { class: 'muted small' }, plan.services.map((s) => s.request + (s.params ? ' + параметр' : '')).join(' · ')));
+            ];
+          },
+        }, result);
+      }, result) }, 'Виконати');
+      const shut = no || noSize;
+      if (shut) run.disabled = true;
+      root.append(h('div', { class: 'row' }, run), shut ? h('div', { class: 'error' }, shut) : '', ...[shut ? null : armRow([{ el: run }])].filter((x) => x !== null), result, ...(shut ? [] : [kept.el]), h('p', { class: 'muted small' }, plan.services.map((s) => s.request + (s.params ? ' + параметр' : '')).join(' · ')));
       return () => cleanup?.();
     },
   };
