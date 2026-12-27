@@ -3,6 +3,7 @@ import type { Texts } from '../db/ecuDef';
 import { blobSource, Pack } from '../db/pack';
 import type { DbIndex } from '../db/types';
 import { BoardLink, BoardRefused, needsArm, type BoardStatus } from '../diag/boardLink';
+import { keptFile } from '../diag/kept';
 import { carStore, loadCars, pollData, saveCar, type Car, type ScanLink } from '../diag/scan';
 import { ecuEntries, loadEcuDef } from '../db/ecuDef';
 import { browserXml } from '../db/xml';
@@ -119,6 +120,8 @@ export async function connectHost(): Promise<void> {
   document.body.classList.add('host');
   carStore.read = () => host.loadCar();
   carStore.write = (json) => host.saveCar(json);
+  keptFile.read = () => host.loadKept();
+  keptFile.write = (json) => host.saveKept(json);
   const board = new BoardLink(companionPort(host, window));
   conn.board = board;
   conn.link = board;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockKey, keepFirst, loadKept, saidBy, type First } from '../src/diag/kept';
+import { blockKey, keepFirst, keptFile, keptStore, loadKept, saidBy, type First } from '../src/diag/kept';
 
 const store = () => {
   const m = new Map<string, string>();
@@ -26,6 +26,23 @@ describe('what was there before the first write', () => {
     expect(await saidBy(async (r) => (r === '2180' ? '618001' : ''))).toBe('618001');
     expect(await saidBy(async (r) => (r === '2180' ? '7F2112' : '62F18C31'))).toBe('62F18C31');
     expect(await saidBy(async () => '')).toBe('');
+  });
+  it('lies in the app\'s file; what did not get there, or cannot be read, stops the write', () => {
+    let file = '';
+    let room = true;
+    keptFile.read = () => file;
+    keptFile.write = (json) => room && ((file = json), true);
+    keepFirst<W>(keptStore, 'k', [{ id: 'a', undo: '3B0101' }]);
+    keepFirst<W>(keptStore, 'n', [{ id: 'a', undo: '3B0201' }]);
+    expect(keptStore.keys()).toEqual(['k', 'n']);
+    keptStore.removeItem('n');
+    expect(JSON.parse(file)).toEqual({ k: '[{"id":"a","undo":"3B0101"}]' });
+    room = false;
+    expect(() => keepFirst<W>(keptStore, 'k', [{ id: 'b', undo: '3B0301' }])).toThrow('не збереглися');
+    file = '{"k":';
+    room = true;
+    expect(() => keepFirst<W>(keptStore, 'k', [{ id: 'b', undo: '3B0301' }])).toThrow('пошкоджено');
+    expect(file).toBe('{"k":');
   });
   it('a damaged record is nothing kept', () => {
     const s = store();

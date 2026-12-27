@@ -137,6 +137,17 @@ class RenScanHostTest {
         assertFalse(java.io.File(tmp.root, "car.json.tmp").exists())
     }
 
+    @Test fun whatBlocksHadIsKeptInItsFile() {
+        assertEquals("", host().loadKept())
+        assertTrue(host().saveKept("""{"k":"1"}"""))
+        assertEquals("""{"k":"1"}""", host().loadKept())
+        assertFalse(java.io.File(tmp.root, "kept.json.tmp").exists())
+        // no room for it: the page is told, and what was there stays
+        java.io.File(tmp.root, "kept.json.tmp").mkdir()
+        assertFalse(host().saveKept("{}"))
+        assertEquals("""{"k":"1"}""", host().loadKept())
+    }
+
     private val temp = """{"tx":"744","req":"21C1","byte":9,"bit":0,"len":8,"signed":false,"mul":5,"div":1,"add":-400,"dec":1,"code":"PR001","label":"Температура в салоні","unit":"°C"}"""
 
     @Test fun readConstantlyKeepsTheValueSwitchesTheReadingOnAndNothingGoesToTheCar() {

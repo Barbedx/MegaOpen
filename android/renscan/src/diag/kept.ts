@@ -1,8 +1,35 @@
 /**
- * What a block had before the first write, in the page's storage: for one car and one block of it, never
+ * What a block had before the first write: for one car and one block of it, never
  * written over. A second write, or a way back, leaves it; the owner forgets it by a button.
  */
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
+
+/**
+ * Where the copies lie: the app's file, on the disk before the write goes. Not the page's own storage: after a
+ * power cut WebView may start it empty, and the next write would keep the changed values as the first ones.
+ */
+export const keptFile = {
+  read: (): string => localStorage.getItem('kept') ?? '',
+  /** false: not written. */
+  write: (json: string): boolean => (localStorage.setItem('kept', json), true),
+};
+const all = (): Record<string, string> => {
+  const text = keptFile.read();
+  try {
+    return JSON.parse(text || '{}') as Record<string, string>;
+  } catch {
+    throw new Error('збережені старі значення не читаються: файл пошкоджено');
+  }
+};
+const save = (v: Record<string, string>): void => {
+  if (!keptFile.write(JSON.stringify(v))) throw new Error('старі значення не збереглися: перевірте вільне місце');
+};
+export const keptStore = {
+  getItem: (key: string): string | null => all()[key] ?? null,
+  setItem: (key: string, value: string): void => save({ ...all(), [key]: value }),
+  removeItem: (key: string): void => save(Object.fromEntries(Object.entries(all()).filter(([k]) => k !== key))),
+  keys: (): string[] => Object.keys(all()),
+};
 
 /**
  * The block a value belongs to: the car's own record, the address, and what the block says of itself, so another

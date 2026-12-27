@@ -5,7 +5,7 @@
  */
 import { BoardRefused, type BoardPort, type BoardStatus, type Outcome } from '../diag/boardLink';
 
-export const BRIDGE_VERSION = 5;
+export const BRIDGE_VERSION = 6;
 
 /** What Companion exposes. */
 export interface MODiag {
@@ -23,6 +23,10 @@ export interface MODiag {
   /** The saved car as JSON, '' none. */
   loadCar(): string;
   saveCar(json: string): void;
+  /** What blocks had before the first write (diag/kept.ts), '' none. */
+  loadKept(): string;
+  /** True once it is on the disk. */
+  saveKept(json: string): boolean;
   log(line: string): void;
   /** The host's look as CSS variables, JSON: {"bg": "#111418", ...} (style.css's names). */
   theme(): string;

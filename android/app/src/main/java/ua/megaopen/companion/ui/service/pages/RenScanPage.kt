@@ -142,6 +142,8 @@ private class Bridge(
     @JavascriptInterface fun kick() = host.kick()
     @JavascriptInterface fun loadCar(): String = host.loadCar()
     @JavascriptInterface fun saveCar(json: String) = host.saveCar(json)
+    @JavascriptInterface fun loadKept(): String = host.loadKept()
+    @JavascriptInterface fun saveKept(json: String): Boolean = host.saveKept(json)
     @JavascriptInterface fun nav(depth: Int) = onDepth(depth)
     @JavascriptInterface fun theme(): String = theme
     @JavascriptInterface fun commands(): Boolean = RenScanHost.COMMANDS

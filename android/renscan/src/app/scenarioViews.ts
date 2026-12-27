@@ -6,7 +6,7 @@ import { injectorCodes, injectorParam, obdTest, parseScenario, partsOf, repairBu
 import { negativeText } from '../diag/link';
 import type { CommandResult } from '../diag/session';
 import { act, armRow, boardArmFor, db, dialog, h, log, needDb, push, sleep, toast } from './core';
-import { keepFirst, loadKept, type First } from '../diag/kept';
+import { keepFirst, keptStore, loadKept, type First } from '../diag/kept';
 import { forget, Kept, refusal, risks, valuesView, type EcuCtx } from './ecuViews';
 
 type Cleanup = void | (() => void);
@@ -221,7 +221,7 @@ async function repairScreen(ctx: EcuCtx, own: Command, s: Scenario, root: HTMLEl
   const write = async (command: Command, request: string, data: string, title: string, body: (HTMLElement | null)[], old: string | null) => {
     const res = await send(ctx, command, data, title, body, () => {
       if (old === null) return;
-      keepFirst<OldRecord>(localStorage, key, [{ id: request, at: new Date().toLocaleString('uk'), command: command.name, request, data: old }]);
+      keepFirst<OldRecord>(keptStore, key, [{ id: request, at: new Date().toLocaleString('uk'), command: command.name, request, data: old }]);
       log(`було: ${request}:${old}`);
       showUndo();
     });
@@ -233,7 +233,7 @@ async function repairScreen(ctx: EcuCtx, own: Command, s: Scenario, root: HTMLEl
     result.replaceChildren(h('div', { class: same ? 'ok' : 'warn' }, same ? 'Записано. Прочитано назад: збігається із записаним.' : `Блок прийняв запис, але прочитане назад інше: ${now || 'немає відповіді'}.`));
   };
   const showUndo = () => {
-    const all = loadKept<OldRecord>(localStorage, key);
+    const all = loadKept<OldRecord>(keptStore, key);
     undo.replaceChildren(...all.map((o) => h('div', { class: 'row' }, h('button', { onclick: act(async () => {
       const c = def.commands[o.command];
       const now = await session.link.request(o.request, { cache: false });

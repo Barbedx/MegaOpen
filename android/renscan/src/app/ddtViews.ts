@@ -3,7 +3,7 @@ import { blobSource, Pack } from '../db/pack';
 import { BoardRefused, needsArm } from '../diag/boardLink';
 import { blindWrite, ddtRisks, fillWrite, identOf2180, identOf22, isLive, isRead, isWrite, listOf, packRequest, pickDdt, rawFrom, rawOf, readerOf, recordOf, requestScreen, textOf, valueNow, wanted, whyNot, writeBack, type DdtFile, type DdtHead, type DdtIdent, type DdtScreen, type FilledWrite, type Now } from '../diag/ddt';
 import { isPositive, negativeText } from '../diag/link';
-import { keepFirst, loadKept, type First } from '../diag/kept';
+import { keepFirst, keptStore, loadKept, type First } from '../diag/kept';
 import { RISK_TEXT } from '../diag/risk';
 import { act, armRow, boardArmFor, dialog, h, log, message, push, refresh, sleep, toast, type View } from './core';
 import { forget, refusal, type EcuCtx } from './ecuViews';
@@ -230,7 +230,7 @@ function screenView(d: Ddt, s: DdtScreen): View {
             ], [{ label: 'Скасувати' }, { label: 'Надіслати', danger: true }]);
             if (ok !== 1 || !(await boardArmFor(changes.map((x) => x.hex)))) return;
             if (writes.length) {
-              keepFirst<KeptWrite>(localStorage, keptKey, writes.map((x) => ({
+              keepFirst<KeptWrite>(keptStore, keptKey, writes.map((x) => ({
                 id: `${x.name}|${x.fill.pick?.data ?? ''}`, name: x.name, at, undo: x.fill.undo, record: x.rec,
                 items: x.fill.items.map((i) => ({ name: i.name, raw: i.was.toString(16) })),
               })));
@@ -295,7 +295,7 @@ function screenView(d: Ddt, s: DdtScreen): View {
       };
 
       const showKept = () => {
-        const all = loadKept<KeptWrite>(localStorage, keptKey).filter((w) => file.req[w.name]);
+        const all = loadKept<KeptWrite>(keptStore, keptKey).filter((w) => file.req[w.name]);
         const back = all.filter((w) => w.undo !== null);
         kept.replaceChildren(...(all.length ? [
           h('h3', {}, 'Було до першого запису'),

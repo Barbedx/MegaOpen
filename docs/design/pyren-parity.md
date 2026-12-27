@@ -67,7 +67,11 @@ DDT and pyren fill a write's missing values from the base. Here (`fillWrite`, `k
 
 **What is kept** (`kept.ts`): by the car, the address, the block's own identification (`21 80`, else `22 F1 8C`), the file or command and the
 screen. The first copy stays: a second write and «Повернути, як було» do not replace it, «Забути» does. The block's
-identification is not its serial number: two blocks of one part number in one car record are not told apart.
+identification is not its serial number: two blocks of one part number in one car record are not told apart. A car
+scanned anew is a new record: what was kept stays with the old one, in the list of cars.
+They lie in the app's `kept.json`, synced to the disk before the write goes; not kept, no write. Not in WebView's storage:
+after a power cut it was seen (emulator, 2026-12-27) to start empty every time, and the next copy would have been of
+changed values.
 
 ## The scenarios
 

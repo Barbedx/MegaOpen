@@ -7,6 +7,7 @@ import org.json.JSONObject
 import ua.megaopen.companion.ddt.WatchRow
 import ua.megaopen.companion.ddt.WatchStore
 import java.io.File
+import java.io.FileOutputStream
 
 /**
  * What the «Діагностика» tab's page (RenScan, `android/renscan`) gets from the app through
@@ -99,14 +100,25 @@ class RenScanHost(
     fun loadCar(): String = runCatching { carFile.readText() }.getOrDefault("")
 
     fun saveCar(json: String) {
-        runCatching {
-            carFile.parentFile?.mkdirs()
-            val tmp = File(carFile.path + ".tmp")
-            tmp.writeText(json)
-            if (!tmp.renameTo(carFile)) { carFile.delete(); tmp.renameTo(carFile) }
-        }.onFailure { say("renscan: the car not saved: ${it.message}") }
+        put(carFile, json)
         _scanned.value = CarFile.parse(json) != null
     }
+
+    private val keptFile = File(carFile.parentFile, KEPT)
+
+    /** What blocks had before the first write (the page's diag/kept.ts), "" none; one that cannot be read is not "none". */
+    fun loadKept(): String = if (!keptFile.exists()) "" else runCatching { keptFile.readText() }.getOrDefault("?")
+
+    /** True once it is on the disk: the page writes to a block only then. */
+    fun saveKept(json: String): Boolean = put(keptFile, json)
+
+    /** Through to the disk, then over the old file: a power cut leaves the one or the other. */
+    private fun put(file: File, text: String): Boolean = runCatching {
+        file.parentFile?.mkdirs()
+        val tmp = File(file.path + ".tmp")
+        FileOutputStream(tmp).use { it.write(text.toByteArray()); it.fd.sync() }
+        if (!tmp.renameTo(file)) { file.delete(); check(tmp.renameTo(file)) { "rename" } }
+    }.onFailure { say("renscan: ${file.name} not saved: ${it.message}") }.isSuccess
 
     /**
      * «Читати постійно»: the value the page describes (WatchRow.from) joins the values the poller
@@ -165,7 +177,8 @@ class RenScanHost(
         const val COMMANDS = true
 
         /** The bridge's contract number; the page refuses another one. */
-        const val VERSION = 5
+        const val VERSION = 6
+        const val KEPT = "kept.json"
         const val OBD = "/api/obd"
         const val TIMEOUT_MIN = 100
         const val TIMEOUT_MAX = 5000

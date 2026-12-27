@@ -4,7 +4,7 @@ import { readDataRef } from '../db/values';
 import { graft } from '../db/graft';
 import { functionOffered, hasNoStop, isActuatorTest, offerOf, offeredRefs, screenOffered } from '../diag/offer';
 import { currentInput, hollow, keepRest, readBefore, replaces, touched, unread, verify, writeId, type Before, type Touched, type Verdict } from '../diag/before';
-import { blockKey, keepFirst, loadKept, saidBy, type First } from '../diag/kept';
+import { blockKey, keepFirst, keptStore, loadKept, saidBy, type First } from '../diag/kept';
 import { RISK_TEXT, risksOf } from '../diag/risk';
 import { boardNever } from '../diag/boardLink';
 import { browserXml } from '../db/xml';
@@ -508,7 +508,7 @@ function faultView(ctx: EcuCtx, hit: FaultHit): View {
 export function forget(key: string, redraw: () => void): HTMLElement {
   return h('button', { class: 'small-btn', onclick: act(async () => {
     if (!(await confirm('Забути ці значення?', 'Це те, що було в блоці перед першим записом. Перед наступним записом збережеться те, що в блоці тоді.', 'Забути', true))) return;
-    localStorage.removeItem(key);
+    keptStore.removeItem(key);
     redraw();
   }) }, 'Забути');
 }
@@ -516,7 +516,7 @@ const localTime = (): string => new Date(Date.now() - new Date().getTimezoneOffs
 const inLog = (b: Before): string =>
   `${b.rows.map((r) => `${r.code}=${r.text || '?'}`).join(', ')} · ${Object.entries(b.raw).map(([q, a]) => `${q}:${a}`).join(' ')}`;
 
-/** The values before a command (kept in the browser's storage and the log), and what became of them. */
+/** The values before a command (kept in the app's file and the log), and what became of them. */
 export class Kept {
   readonly el = h('div', {});
   private readonly ctx: EcuCtx;
@@ -531,7 +531,7 @@ export class Kept {
 
   /** What the block had before the first of these writes. */
   private get first(): Before | null {
-    return loadKept<Before & First>(localStorage, this.key)[0] ?? null;
+    return loadKept<Before & First>(keptStore, this.key)[0] ?? null;
   }
 
   /** What stops a write: the base can read what it changes, and the block did not answer. '' nothing. */
@@ -549,7 +549,7 @@ export class Kept {
   }
 
   keep(b: Before): void {
-    if (Object.keys(b.raw).length) keepFirst(localStorage, this.key, [{ ...b, id: 'first' }]);
+    if (Object.keys(b.raw).length) keepFirst(keptStore, this.key, [{ ...b, id: 'first' }]);
     log(`було: ${inLog(b)}`);
     this.show(b);
   }
