@@ -104,6 +104,36 @@ class GfxTunerTest {
         assertEquals(mid, up.min())
     }
 
+    @Test fun aPinnedLevelStillGivesWayToANewLoad() {
+        val t = GfxTuner(presets, scenes).apply { update(auto) }
+        val fits = mid + 2
+        var now = headUnit(t, 0, 300) { if (it >= fits) 32f else 60f }
+        assertTrue(t.pinned)
+        assertEquals(fits, t.level)
+        // navigation beside: three notches more to fit
+        val loaded = { level: Int -> if (level >= fits + 3) 32f else 60f }
+        now = headUnit(t, now, 15, cost = loaded)
+        assertEquals(fits + 3, t.level)
+        val held = ArrayList<Int>()
+        now = headUnit(t, now, 1800, held, loaded)
+        assertTrue("rare tries: ${held.count { it < fits + 3 }}", held.count { it < fits + 3 } < held.size / 50)
+        assertEquals("what is remembered is the pin", fits, t.found!!.level)
+        val back = ArrayList<Int>()
+        headUnit(t, now, 3600, back) { if (it >= fits) 32f else 60f }
+        assertEquals("the load gone", fits, t.level)
+        assertEquals("never past the pin", fits, back.min())
+    }
+
+    /** The debug load switched on in a view that kept its pace: no pace is told under it, so the old one must go. */
+    @Test fun aLoadPutOnMidwayIsSeen() {
+        val t = GfxTuner(presets, scenes).apply { update(auto) }
+        val now = headUnit(t, 0, 10) { 25f }
+        assertEquals(mid, t.level)
+        t.clearPace()
+        drive(t, now, 6, 26f, 25)
+        assertTrue("level ${t.level}", t.level > mid)
+    }
+
     /** What the owner asked of Auto: a quick unit gets «Висока» by itself, and has it at once the next time. */
     @Test fun aQuickUnitClimbsAndRemembers() {
         var kept: Learned.At? = null
@@ -201,7 +231,7 @@ class GfxTunerTest {
         val t = GfxTuner(presets, scenes).apply { update(auto) }
         val l = GfxTuner.logLine("main", t, 29, Surface.FULL, ua.megaopen.carview.gfx.Thermal.NONE, Preset.MID, 0, ua.megaopen.carview.gfx.Backend.GLES)
         assertTrue(l, Regex("^gfx level=5/\\d+ fps=29/30 p90=- scale=1\\.00 thermal=none ").containsMatchIn(l))
-        assertTrue(l, l.contains(" backend=gles frameSource=gpu"))
+        assertTrue(l, l.contains(" backend=gles frameSource=gpu late=0/0"))
     }
 
     @Test fun quantiles() {

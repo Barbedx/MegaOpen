@@ -103,6 +103,12 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes, private val l
     /** A frame drawn at [nowMs] came in time, or [late]. */
     fun pace(nowMs: Long, late: Boolean) = pace.add(nowMs, late)
 
+    /** Forgets [pace]: what was told no longer speaks for the frames to come. */
+    fun clearPace() = pace.clear()
+
+    /** The late frames of the last seconds, of how many (`3/58`), for the log. */
+    val late: String get() = "${pace.late}/${pace.size}"
+
     /**
      * What the governor is told: [ms] when frames come late. While they come in time nothing is
      * over, whatever [ms] says; and below «Середня» the notch above is worth a try, for a time that holds
@@ -158,7 +164,7 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes, private val l
             val p90 = tuner.p90()?.let { String.format(Locale.US, "%.1f", it) } ?: "-"
             return "gfx level=${tuner.level}/${tuner.maxLevel}${if (tuner.pinned) "(pinned)" else ""}${if (tuner.heat > 0) " heat=${tuner.heat}" else ""} fps=$fps/${p.fps} p90=$p90 " +
                 "scale=${String.format(Locale.US, "%.2f", p.scale)} thermal=${thermal.id} view=$name surface=${surface.id} " +
-                "preset=${preset.id} scene=${p.scene} backend=${backend?.id ?: "-"} frameSource=${FrameFeed.SOURCE}" +
+                "preset=${preset.id} scene=${p.scene} backend=${backend?.id ?: "-"} frameSource=${FrameFeed.SOURCE} late=${tuner.late}" +
                 if (loadMs > 0) " load=$loadMs" else ""
         }
     }

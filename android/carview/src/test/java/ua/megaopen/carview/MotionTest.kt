@@ -100,9 +100,14 @@ class TallSlotZoomTest {
 
     @Test fun lateIsAQuarterOverTheStep() {
         val step = 33_333_333L
-        assertFalse("the first after a sleep", isLate(0L, 900_000_000L, step))
-        assertFalse(isLate(100_000_000L, 133_400_000L, step))
-        assertTrue("20 fps at a cap of 30", isLate(100_000_000L, 150_000_000L, step))
-        assertFalse("20 fps at the idle cap of 20", isLate(100_000_000L, 150_000_000L, 50_000_000L))
+        val p = Pace()
+        assertFalse("the first", p.drawn(100_000_000L, step))
+        assertFalse(p.drawn(133_400_000L, step))
+        assertTrue("20 fps at a cap of 30", p.drawn(183_400_000L, step))
+        assertFalse("each against the one before it, late or not", p.drawn(216_800_000L, step))
+        assertFalse("20 fps at the idle cap of 20", p.drawn(266_800_000L, 50_000_000L))
+        p.sleep()
+        assertFalse("the first after a sleep", p.drawn(900_000_000L, step))
+        assertTrue(p.drawn(950_000_000L, step))
     }
 }

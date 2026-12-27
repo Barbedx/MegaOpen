@@ -9,7 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **The board's version in the panel menu**: Service › Firmware, read-only (needs the next board image).
 
 ### Fixed
-- **«Авто» gave away the picture for nothing** on the owner's head unit: it took the wait in the GPU's queue (50 ms at a steady 30 fps) for load, went to the lowest level in every scene and never remembered one. It goes by whether the frames come in time now, stops at the first level that holds 30 fps, remembers it, and lowers the resolution down to half before it takes effects away.
+- **«Авто» gave away the picture for nothing** on the owner's head unit: it took the wait in the GPU's queue (50 ms at a steady 30 fps) for load, went to the lowest level in every scene and never remembered one. It goes by whether the frames come in time now, stops at the first level that holds 30 fps, remembers it, and lowers the resolution down to half before it takes effects away. A level it settled on still gives way to a new load (navigation beside, a heavier scene) and comes back when the load is gone. The `gfx` log lines carry `late=`: the late frames of the last two seconds.
 
 ## [2.1.0] - 2026-12-25
 

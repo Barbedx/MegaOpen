@@ -9,8 +9,9 @@ adb logcat -v time -s MegaOpen carview AndroidRuntime > dudu-gfx.log
 ```
 
 Рядок регулятора раз на 5 с:
-`gfx level=L/8 fps=N/30 p90=X scale=… thermal=… view=… surface=… preset=… scene=… backend=gles frameSource=gpu`.
-Крок регулятора: `gfx <view>: level A → B/8 (p90 X ms | fastest of few X ms, budget Y ms)`.
+`gfx level=L/8 fps=N/30 p90=X scale=… thermal=… view=… surface=… preset=… scene=… backend=gles frameSource=gpu late=3/58` (кадрів із запізненням / усіх за 2 с);
+у журнал застосунку (GitHub) той самий рядок іде раз на хвилину.
+Крок регулятора: `gfx <view>: level A → B/8 (p90 X ms | fastest of few X ms, budget Y ms, fps N, late 3/58)`.
 Зміна сцени: `scene <id> <px>px: decode … ms, cube+sh … ms, filter … ms, asked→drawn … ms`.
 Клас пристрою: `gfx class=… gl="…" ram=… MB lowRam=…: Auto starts at …`.
 
@@ -59,7 +60,7 @@ adb logcat -v time -s MegaOpen carview AndroidRuntime > dudu-gfx.log
 Емулятор малює 1–5 fps, тож там регулятор судив за «fastest of few». На DUDU:
 
 - у пресеті Авто, у рядках кроків, `p90 …`, а не `fastest of few`, при fps ≥ 8;
-- немає «пилки» (вниз-вгору-вниз): після трьох гойдань стоїть `(pinned)`;
+- немає «пилки» (вниз-вгору-вниз): після трьох гойдань стоїть `(pinned)`: вище не йде, вниз під навантаженням іде;
 - вгору не частіше, ніж раз на 20 с;
 - для перевірки шляху вниз: debug-збірка, `adb shell am start -n
   ua.megaopen.companion.dev/ua.megaopen.companion.car.CarActivity --ei gfxLoad 25`

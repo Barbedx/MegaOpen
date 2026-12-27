@@ -300,8 +300,49 @@ class GovernorTest {
         t = run(g, w, t, 25f, frameMs = 10f)          // the third swing pins instead of going up
         assertTrue(g.pinned)
         assertEquals(1, g.level)
-        run(g, w, t, 30f, frameMs = 80f)              // pinned: slow frames change nothing either
-        assertEquals(1, g.level)
+        run(g, w, t, 600f, frameMs = 10f)
+        assertEquals("nothing above a pin is tried", 1, g.level)
+    }
+
+    /** A governor pinned at 3 of 8, and the time. */
+    private fun pinnedAt3(w: FrameWindow): Pair<Governor, Long> {
+        val g = Governor(rules, maxLevel = 8, start = 3, triedBefore = true)
+        var t = run(g, w, 0, 62f, frameMs = 10f)      // the try
+        t = run(g, w, t, 1f, frameMs = 50f)           // too much
+        t = run(g, w, t, 65f, frameMs = 10f)
+        assertTrue(g.pinned)
+        assertEquals(3, g.level)
+        return g to t
+    }
+
+    @Test fun aPinnedLevelGoesDownUnderALoadAndComesBackToThePin() {
+        val w = FrameWindow(rules.windowS)
+        val (g, from) = pinnedAt3(w)
+        var t = run(g, w, from, 5f, frameMs = 50f)    // navigation beside
+        t = run(g, w, t, 3f, frameMs = 30f)           // and it holds there
+        val low = g.level
+        assertTrue("$low", low in 5..6)
+        t = run(g, w, t, 120f, frameMs = 30f)
+        assertEquals(low, g.level)
+        assertEquals("a drive's load is not what the unit holds", 3, g.home)
+        t = run(g, w, t, 50f, frameMs = 10f)
+        assertEquals("not in a hurry", low, g.level)
+        t = run(g, w, t, 200f, frameMs = 10f)
+        assertEquals("the load gone: back", 3, g.level)
+        run(g, w, t, 600f, frameMs = 10f)
+        assertEquals("and never past the pin", 3, g.level)
+    }
+
+    @Test fun aLoadThatStaysDoesNotSwingAPinnedLevel() {
+        val w = FrameWindow(rules.windowS)
+        val (g, from) = pinnedAt3(w)
+        val levels = ArrayList<Int>()
+        var t = from
+        // two hours: 4 is quick enough to try 3, and 3 is too slow each time
+        while (t < from + 7_200_000L) t = run(g, w, t, 0.2f, frameMs = if (g.level > 3) 10f else 50f, levels = levels)
+        val tries = levels.zipWithNext().count { (a, b) -> b < a }
+        assertTrue("$tries tries", tries in 5..12)
+        assertTrue("one or two notches", levels.max() <= 5)
     }
 
     @Test fun aSmallerLadderCapsTheLevel() {
