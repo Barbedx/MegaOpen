@@ -52,16 +52,14 @@ static esp_err_t replyAndRestart(PsychicRequest* r, const char* json)
 
 uint8_t* ChunkOut::s_buf = nullptr;
 
-// GET /api/logs?since=N: {lines:[{n,t,l,tag,msg}], next, lost, more, dropped,
-// boot}. The lines after N from the LogBus ring; `lost` lines were evicted
+// GET /api/logs?since=N: {lines:[{n,t,l,tag,msg}], next, lost, more, dropped}.
+// The lines after N from the LogBus ring; `lost` lines were evicted
 // before this reader got to them; `dropped` = lines the full ring refused since
 // boot (LogBus::dropped()). At most 200 lines or ~8 kB a reply: `more` says the
-// reader should ask again at once. `boot` changes every boot: the reader restarts
-// at since=0 instead of reading a new boot's numbers as the old one's.
+// reader should ask again at once.
 static esp_err_t logLines(PsychicRequest* r, uint32_t since)
 {
     static char s_line[LogBus::MAX_LINE + 1];
-    static const uint32_t s_boot = esp_random();
     ChunkOut out(r);
     LogBus::Cursor c = LogBus::after(since);
     uint32_t ms = 0, lost = 0, bytes = 0;
@@ -81,10 +79,10 @@ static esp_err_t logLines(PsychicRequest* r, uint32_t since)
         bytes += (uint32_t)len;
         ++lines;
     }
-    out.put(h, snprintf(h, sizeof(h), "],\"next\":%lu,\"lost\":%lu,\"more\":%s,\"dropped\":%lu,\"boot\":%lu}",
+    out.put(h, snprintf(h, sizeof(h), "],\"next\":%lu,\"lost\":%lu,\"more\":%s,\"dropped\":%lu}",
                         (unsigned long)(c.n - 1), (unsigned long)lost,
                         c.n <= LogBus::lines() ? "true" : "false",
-                        (unsigned long)LogBus::dropped(), (unsigned long)s_boot));
+                        (unsigned long)LogBus::dropped()));
     return out.finish();
 }
 

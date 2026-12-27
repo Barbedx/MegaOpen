@@ -163,7 +163,7 @@ namespace App
         inline constexpr LateLimit LATE_LIMITS[] = {
             {"keys", 500}, {"hu", 500}, {"loop", 500}, {"knobs", 500},
             {"car", 1000}, {"ui", 1000},
-            {"applink", 3000}, {"ble_svc", 3000},
+            {"applink", 3000},
             {"net_svc", 2000},
         };
         // 0: not watched.

@@ -243,8 +243,8 @@ namespace App
         {
             // configMAX_TASK_NAME_LEN is 16: "arduino_usb_events" is
             // registered as its first 15 characters.
-            static const char* const NAMES[] = {"nimble_host", "arduino_usb_eve", "arduino_events",
-                                                "usbd", "wifi", "tiT",
+            static const char* const NAMES[] = {"arduino_usb_eve", "arduino_events",
+                                                "usbd", "tiT",
                                                 "elm"};            // ours, there only after the first ELM_OPEN
             for (const char* name : NAMES) {
                 // By name every time, never a kept handle: a task the core

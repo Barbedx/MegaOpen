@@ -8,7 +8,7 @@
 > (the settings registry, `src/cfg/SettingsRegistry.cpp`); the panel alerts
 > moved from `/api/map` to `/api/settings` `alerts`. `/api/link*`, the DevKit
 > + board V setup and `docs/bench.md` with its bench CAN instruments are
-> deleted.
+> deleted. `/api/logs?since=` has no `boot` field: only the page read it.
 
 Branch `feat/ui-v2`, cut from `refactor/event-tasks` at 2e04085. Written 2026-10-16.
 

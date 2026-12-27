@@ -48,8 +48,8 @@ namespace App
         // task; guardCoreStacks and NetHooks' httpd check for the rest.
         void stackGuard(const char* task, uint32_t freeBytes);
 
-        // The stack guard on the core's tasks, not ours (nimble_host,
-        // arduino_usb_eve, arduino_events, usbd, wifi, tiT), each looked up by
+        // The stack guard on the core's tasks, not ours
+        // (arduino_usb_eve, arduino_events, usbd, tiT), each looked up by
         // name; one missing from this build is skipped.
         void guardCoreStacks();
     }
