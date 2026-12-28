@@ -20,10 +20,13 @@ where.
 - **2026-12-28 (#690): the UCH's `21 15` currents are crossed against DDT's names on this car.** All 18 non-zero replies (boots 2155, 2188,
   2190, 2192, 2194) beside 0x60D byte 1: right blinking (12) in bytes 2-3 («gauche»), left (6) in bytes 4-5 («droite»). Companion's
   `ind_cur_l/r` are fixed (`CarReads.uch2115`). Still by DDT's names: `web/diag` (`tools/webdiag_labels/uch.json:77`) and the bench's
-  reference (`src/benchsim/core/ClimRef.cpp`, `decode2115`). `21 14` (`ind_fault_l/r`): no proof either way, its indicator bits (byte 5,
+  reference (`src/benchsim/core/ClimRef.cpp`, `decode2115`), and «Діагностика» › UCH › «Екрани DDT» › «Усі запити» › `2115`
+  (none of DDT's own screens shows them; that base is for many UCHs: the owner decides). `21 14` (`ind_fault_l/r`): no proof either way, its indicator bits (byte 5,
   from 0) are 0 in every reply of these boots; a lamp taken out on a known side would tell.
 - **2026-12-27 (#661): this car's UCH is 10058, not 10019.** The tab's scan on the head unit says `10058 UCH_BC84_S_0450_4C_A`
-  (`hu-851907/2026-12-22/`, 21:05:08); supplier 001, soft 0322, version 0450, diag 76 is an exact match of DDT's `UCH_84_J84_05_00`.
+  (`hu-851907/2026-12-22/`, 21:05:08); supplier 001, soft 0322, version 0460, diag 76 is an exact match of DDT's `UCH_84_J84_05_00`
+  (corrected 2026-12-28 from 0450, which is only in the name of pyren's file: the raw `21 80`, boot 2155, 1797433773.857, is
+  `61 80 82 00 30 96 91 4C 30 30 31 00 00 32 04 02 03 22 04 60 …`, DDT bytes 17-18 soft, 19-20 version).
   The entries below that say 10019 took a neighbour of it. Its other blocks there: 10088, 10014, 10073, 10032.
 - **2026-12-27 (#661): the windows after a door, in the base.** No setting by that name (glass down on opening, up on closing) in this
   UCH (10058, `UCH_84_J84_05_00`), in the phase 2 UCH files (`UCH_84P2_85_V2`..`V9_3`) or in the roof's `UCT_E84_SERIE_3`. Phase 2 has two window
