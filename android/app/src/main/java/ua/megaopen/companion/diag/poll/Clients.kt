@@ -445,23 +445,25 @@ class EngineWatchClient(
 
     override val signals = listOf("eng_batt", "boost")
 
-    /** The last three pressures of `21 A0` and the median with its time. The board has no signal for it: the app's own frame takes it. */
+    /** The last three pressures of `21 A0` with the last one's time, and their median with it. The board has no signal for it: the app's own frame takes it. */
     private val acLast = ArrayDeque<Double>()
+    private var acLastAt = 0L
     @Volatile private var ac: Pair<Double, Long>? = null
 
-    /** The A/C gas pressure, bar; null with no read for [AC_HOLD_MS]. Any thread. */
+    /** The A/C gas pressure, bar; null with no read for [AC_HOLD_MS] and until three reads after that. Any thread. */
     fun acPressure(now: Long): Double? = ac?.takeIf { now - it.second <= AC_HOLD_MS }?.first
 
     /**
      * The median of three: a reply with two answers' frames mixed gives a stray 0 or 45 bar (13 of
-     * 113 thousand replies in the car's logs of December 2026), never twice running.
+     * 113 thousand replies in the car's logs of December 2026), never twice running. With fewer than three (the start, a pause) there is no value yet: one could be the stray.
      */
     private fun acRead(q: Ddt.Request, reply: ByteArray, now: Long) {
         val p = acPressure(q, reply) ?: return
-        if (acPressure(now) == null) acLast.clear()
+        if (now - acLastAt > AC_HOLD_MS) acLast.clear()
+        acLastAt = now
         acLast.addLast(p)
         if (acLast.size > 3) acLast.removeFirst()
-        ac = acLast.sorted()[(acLast.size - 1) / 2] to now
+        ac = if (acLast.size == 3) acLast.sorted()[1] to now else null
     }
 
     override fun reset(now: Long) {

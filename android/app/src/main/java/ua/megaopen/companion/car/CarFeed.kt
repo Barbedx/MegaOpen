@@ -1,7 +1,9 @@
 package ua.megaopen.companion.car
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,6 +114,9 @@ class CarFeed(
     private val say: (String) -> Unit = {},
     /** What the app read itself and the board has no signal for ([Sig.AC_PRESS]): beside the board's values in each frame. */
     private val own: () -> Map<String, Double> = { emptyMap() },
+    /** The time and where the answers are parsed: the tests' virtual ones (CarFeedTest). */
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val parse: CoroutineDispatcher = Dispatchers.Default,
 ) {
     /**
      * The board and when it last answered: [up] false = no board;
@@ -142,6 +147,8 @@ class CarFeed(
     val manual = MutableStateFlow<CarState?>(null)
 
     @Volatile private var fromBoard: Map<String, Double> = emptyMap()
+    /** The A/C's last answer ([Sig.FEED_AC]) and its time: in the frames for [HOLD_MS]. */
+    @Volatile private var ac: Pair<Map<String, Double>, Long> = emptyMap<String, Double>() to 0L
 
     suspend fun run(periodMs: Long = 100, boardEveryMs: Long = 400) {
         val left = IndicatorLatch()
@@ -154,41 +161,42 @@ class CarFeed(
                     suspend fun ask(b: Board, path: String): Map<String, Double>? = try {
                         val r = b.request("GET", path, timeoutMs = LIVE_TIMEOUT_MS)
                         if (r.code != 200) throw IOException("HTTP ${r.code}")
-                        withContext(Dispatchers.Default) { CarFrame.live(JSONObject(r.text())) }
+                        withContext(parse) { CarFrame.live(JSONObject(r.text())) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         null
                     }
                     val path = CarFrame.query()
-                    // the A/C, every other round; a missed answer keeps the last one as long as a frame is held
+                    // The A/C, every other round, right after the main answer, so the two do not meet on the
+                    // board. On its own: a slow or failed one never holds the main request back. One at a
+                    // time, and after one that outlasted a round two more rounds without it.
                     val acPath = CarFrame.query(Sig.FEED_AC)
-                    var ac = emptyMap<String, Double>()
-                    var acAt = 0L
-                    var round = 0
+                    var acJob: Job? = null
+                    var acSkip = 0
                     while (true) {
                         val b = board.value
                         if ((b != null) != _links.value.up) _links.value = Link(b != null)
-                        val asked = System.currentTimeMillis()
+                        val asked = clock()
                         val got = if (b == null) null else ask(b, path)
                         if (got != null) {
-                            val now = System.currentTimeMillis()
+                            val now = clock()
                             late.answer(now, now - asked, _links.value.lastMs)?.let(say)
-                            if (now - acAt > HOLD_MS) ac = emptyMap()
-                            fromBoard = got + ac
+                            fromBoard = got
                             _links.value = Link(true, now)
-                            if (b != null && round++ % 2 == 0) ask(b, acPath)?.let {
-                                ac = it
-                                acAt = System.currentTimeMillis()
-                                fromBoard = got + ac
+                            if (acJob?.isActive == true) acSkip = 2
+                            else if (acSkip > 0) acSkip--
+                            else if (b != null) {
+                                acJob = launch { ask(b, acPath)?.let { ac = it to clock() } }
+                                acSkip = 1
                             }
                         } else if (b != null) late.failed()
                         delay(if (got == null) 1_000 else boardEveryMs)
                     }
                 }
-                val t0 = System.currentTimeMillis()
+                val t0 = clock()
                 while (true) {
-                    val now = System.currentTimeMillis()
+                    val now = clock()
                     val base = if (demo()) {
                         val t = (now - t0) / 1000.0
                         Frame(CarDemo.state(t), CarDemo.values(t), "demo")
@@ -196,7 +204,7 @@ class CarFeed(
                         // the board's last answer, kept while the board is only late (owner, 2026-12-15:
                         // "лишати останнє відоме"); the defaults only once it is gone ([hold])
                         val src = hold(_links.value, now)
-                        val v = if (src == "none") emptyMap() else fromBoard + own()
+                        val v = if (src == "none") emptyMap() else fromBoard + (ac.takeIf { now - it.second <= HOLD_MS }?.first ?: emptyMap()) + own()
                         val l = left.update((v[Sig.IND_LEFT] ?: 0.0) != 0.0, now)
                         val r = right.update((v[Sig.IND_RIGHT] ?: 0.0) != 0.0, now)
                         Frame(CarFrame.state(v, l, r), v, src)

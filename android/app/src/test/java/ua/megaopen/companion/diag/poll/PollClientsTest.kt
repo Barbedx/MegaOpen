@@ -329,18 +329,21 @@ class PollClientsTest {
         assertNull(EngineWatchClient.acPressure(a0, idle.copyOf(20)))                    // a short reply: no byte 21
         val c = EngineWatchClient { listOf(a0) }.also { it.configure(true, 1000L, 0, sink) }
         assertNull(c.acPressure(0))
-        step(c, 0) { DiagReply.Ok(with(17), 0x7E8) }
-        assertEquals(3.4, c.acPressure(0)!!, 1e-9)
-        step(c, 1000) { DiagReply.Ok(with(225), 0x7E8) }                                 // a stray reply never shows
-        assertEquals(3.4, c.acPressure(1000)!!, 1e-9)
-        step(c, 2000) { DiagReply.Ok(with(27), 0x7E8) }
-        step(c, 3000) { DiagReply.Ok(with(27), 0x7E8) }
-        assertEquals(5.4, c.acPressure(3000)!!, 1e-9)                                    // the compressor on: it follows
+        fun read(at: Long, raw: Int): Double? { assertEquals("21A0", step(c, at) { DiagReply.Ok(with(raw), 0x7E8) }?.hex); return c.acPressure(at) }
+        assertNull("the first read may be a stray", read(0, 225))
+        assertNull(read(1100, 17))
+        assertEquals(3.4, read(2200, 17)!!, 1e-9)                                        // three: the stray is out
+        assertEquals(3.4, read(3300, 0)!!, 1e-9)                                         // nor does a later one show
+        assertEquals(3.4, read(4400, 27)!!, 1e-9)
+        assertEquals(5.4, read(5500, 27)!!, 1e-9)                                        // the compressor on: it follows
         assertTrue("ac_press" !in sig)
-        assertEquals(5.4, c.acPressure(12_900)!!, 1e-9)
-        assertNull("no read for 10 s: no value", c.acPressure(13_100))
-        c.reset(13_000)
-        assertNull(c.acPressure(13_000))
+        assertEquals(5.4, c.acPressure(15_400)!!, 1e-9)
+        assertNull("no read for 10 s: no value", c.acPressure(15_600))
+        assertNull("after a pause three again", read(20_000, 0))
+        assertNull(read(21_100, 17))
+        assertEquals(3.4, read(22_200, 17)!!, 1e-9)
+        c.reset(22_200)
+        assertNull(c.acPressure(22_200))
     }
 
     /**
