@@ -30,6 +30,7 @@ where.
   Request Failed», `MO-UsbHeal` and `MO-UsbHealForce` no help. (1) boot 1292, the test and `/api/status` in a row; after the replug the boot was
   1293, `poweron`: no panic, no watchdog restart; the coredump in flash is an old image's (`7995ac58`, benchsim's TWAI). (2) `D:/mo-build/fog/hang.py`:
   2 repeats with the test ok, the control (no FOG_TEST, only `/api/status`): 1 ok, 1 lost, 0.9 s after the link opened.
+  `MO-UsbHealForceCtl` (once, 21:48, the owner's OK, form #692) did not bring it back either: hub and controller answered rc=3010 (Windows wants a reboot).
   Common to both: Windows halted the IN pipe and `usb_link.py` cleared it (`clear_halt`) seconds before; other runs met one halt and lived.
   The branch's USB code is 2.0.15's (`UsbPipe.cpp`: a comment). So the test is not needed for it; board or Windows is NOT known: the bench image's rescue
   watched `tud_mounted()` only and did not bring the board back. Next: `D:/mo-build/fog/bench-hang-nvs.bin` (20-40 s without the host: the USB registers into
