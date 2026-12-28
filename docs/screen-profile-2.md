@@ -70,7 +70,7 @@ Two of them carry the media screens of #368:
   the position (`MediaPane::Scene::Tape`).
 - `scene:media`: elapsed / remaining, a progress bar (`Scene::Media`). This is
   where "0:00/3:45" goes: the picture's `caption` is 5 cells (the header's
-  text field), so it holds the position alone.
+  text field).
 
 ### 4. `{media.dur}`
 
@@ -98,7 +98,7 @@ the middle of a line stays. The editor's preview does not do this yet.
 
 | id | mode | what | schema |
 | --- | --- | --- | --- |
-| `street` | street | «artist - album» (`{media.sub}`) / «track», the position as the picture's caption, `scene:beat` | 1 |
+| `street` | street | «artist - album» (`{media.sub}`) / «track», the board voltage («13.4V», `{batt_v:5}`) as the picture's caption, `scene:beat` | 1 |
 | `street_progress` | street | the same rows; pictures: `media` (both times and the bar), `beat`, `tape`, and #369's `waterfall`, `pulse`, `fireworks`, `abduction` | 2 |
 | `box` | box | track / artist / album, each row moving its own way; pictures: `tape` (the cover over it when the track has one), `vu`, `media`, `beat`, and #369's `scope`, `ring`, `fire`, `warp` | 2 |
 | `box_media_time` | box | track / artist / «1:23 / 3:45», `scene:tape` (the cover over it when the track has one) | 2 |
@@ -122,19 +122,18 @@ with two full 15-cell rows beside a picture whose first ink, a 2 px bar, is
 turned steps them). Not of the profile file and not on the left knob's list;
 a left-knob step leaves it. `src/display/ScreenTestOffset.inc`.
 
-### Calibration: the caption's tail (`calib_caption`, `_up`, `_dn`)
+### The caption: five cells, nothing drawn into the picture
 
-For "0:00/3:45" as a caption: the panel draws five cells, the rest is to be
-drawn as pixels at the picture's left edge (`src/display/CaptionTail.h`,
-`CaptionTail::draw`). Where the caption ends against the picture is measured
-on glass with these three screens (street mode, caption `12345`, rows of 8
-pictures): picture `xN` draws "678" from column N (0..7) at row 32 + dy
-(dy 0, -1, +1 a screen), the variant written in the corner. The scenes are
-`scene:captail_x<0-7>_<m|z|p>`; the board draws them with
-`CaptionTail::fromScene(name, out)` (true when the name is one of them) —
-try it for a scene name `MediaPane::sceneFromName` does not know. Photos put
-the sixth cell about 3 columns left of the bitmap, so a seamless tail may
-not exist; the screen shows the nearest.
+The panel's field left of the picture is five cells and ends against it: on
+glass "1:26" (2026-12-13) and "12:57" (2026-12-12) end at the same column, one
+dark column before the picture's first. So any text of up to five characters is
+clear of the picture. Never draw the rest of a longer text into the picture:
+"/3:45" drawn there (`scene:pos_tail`, 1.22 to 2.1) covered it, and the owner had
+it removed (2026-12-28); the street screens show the voltage there, his choice
+of 2026-12-15 («типу 13.4V якраз 5 символів»).
+
+`src/display/CaptionTail.*` (the calibration scenes `captail_x<0-7>_<m|z|p>`) is
+what is left of the attempt; no built-in screen uses it.
 
 ## For the firmware (#367)
 

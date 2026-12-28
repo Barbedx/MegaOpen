@@ -21,6 +21,7 @@
 #include "display/ScreenProfile.h"
 #include "display/ScreenPictures.h"
 #include "display/ScreenRedraws.h"
+#include "display/PaneText.h"
 #include "media/TrackFields.h"
 #include "cfg/Settings.h"
 #include "vectors.h"
@@ -634,6 +635,73 @@ static void test_the_box_screens_show_the_cover_when_the_track_has_one()
     }
 }
 
+// ---- the text under the rows, left of the picture (owner, 2026-12-28) -------------
+// The panel's field is five cells and ends against the picture: "1:26" and
+// "12:57" end at the same column (photos of 2026-12-13 and 2026-12-12: a cell is
+// 9 columns, the last one ends at the picture's column -1). So a caption of up
+// to five cells never meets the picture; nothing of it is drawn into the picture.
+namespace
+{
+    int32_t s_batt = 1362;
+    bool s_battFresh = true;
+    bool battOnly(void*, const char* name, Vehicle::Meta& m, int32_t& v, bool& fresh)
+    {
+        const uint8_t sg = Vehicle::sigByName(name);
+        if (sg >= Vehicle::SIG_COUNT) return false;
+        m = Vehicle::meta(sg);
+        v = s_batt;
+        fresh = s_battFresh;
+        return true;
+    }
+}
+static void test_a_caption_never_reaches_the_picture()
+{
+    static const char kFile[] =
+#include "display/ScreenDefaults.inc"
+        ;
+    JsonDocument doc;
+    TEST_ASSERT_FALSE(deserializeJson(doc, kFile));
+    struct Row { int32_t batt; bool fresh; uint32_t pos, dur; const char* volts; };
+    const Row rows[] = {
+        {1340, true, 23, 151, "13.4V"},  {1362, true, 600, 754, "13.6V"},        // 10:00 of 12:34
+        {987, true, 3599, 3600, "9.87V"}, {1600, true, 5999, 5999, "16.0V"},     // 99:59
+        {0, false, 100000, 100000, "--"},                                        // a mix over 100 minutes, no voltage yet
+    };
+    int street = 0;
+    static Screen::Profile p;
+    for (JsonObjectConst x : doc["profiles"].as<JsonArrayConst>()) {
+        const char* id = x["id"];
+        TEST_ASSERT_TRUE_MESSAGE(Screen::load(doc.as<JsonVariantConst>(), id, p), id);
+        for (uint8_t i = 0; i < p.nPics; ++i) {
+            const Screen::Picture& pic = p.pics[i];
+            for (uint8_t l = 0; l < pic.nLayers; ++l)
+                TEST_ASSERT_NULL_MESSAGE(strstr(pic.layers[l].src, "tail"), id);     // no text over a picture
+            if (!pic.caption[0]) continue;
+            for (const Row& r : rows) {
+                char pos[PaneText::VALUE + 1], dur[PaneText::VALUE + 1];
+                PaneText::position(r.pos, pos);
+                PaneText::position(r.dur, dur);
+                s_batt = r.batt;
+                s_battFresh = r.fresh;
+                Screen::Ctx c;
+                c.signal = battOnly;
+                c.clock = "12:57"; c.title = "Track"; c.artist = "Artist"; c.album = "Album"; c.pos = pos; c.dur = dur;
+                static Screen::Units whole;
+                Screen::resolve(pic.caption, 5, c, whole);
+                TEST_ASSERT_TRUE_MESSAGE(whole.n >= 1 && whole.n <= 5, id);          // whole, nothing cut off
+                static Screen::Played pl;
+                Screen::play(p, 0, c, pl, i);
+                TEST_ASSERT_EQUAL_UINT16_MESSAGE(whole.n, pl.caption.n, id);
+                if (p.mode == Screen::Mode::Street) {
+                    TEST_ASSERT_EQUAL_STRING_MESSAGE(r.volts, utf8Of(pl.caption).c_str(), id);
+                    ++street;
+                }
+            }
+        }
+    }
+    TEST_ASSERT_EQUAL_INT(7 * 5, street);   // street and six pictures of street_progress
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -649,5 +717,6 @@ int main(int, char**)
     RUN_TEST(test_no_built_in_media_screen_says_a_text_on_two_rows);
     RUN_TEST(test_an_empty_media_field_leaves_no_separator_at_the_lines_end);
     RUN_TEST(test_the_box_screens_show_the_cover_when_the_track_has_one);
+    RUN_TEST(test_a_caption_never_reaches_the_picture);
     return UNITY_END();
 }

@@ -4,7 +4,6 @@
 #include "ScreenStore.h"
 #include "../display/BeatPane.h"
 #include "../display/MediaPane.h"
-#include "../display/CaptionTail.h"
 #include "../display/MusicViz.h"
 #include "../display/ScreenPictures.h"
 #include "../media/AppBeat.h"
@@ -157,17 +156,6 @@ namespace App
                     }
                     Scenes& S = *s_scenes;
                     const char* s = src + 6;
-                    // "/3:45" after the caption's position ({media.pos}), as one
-                    // row with it (CaptionTail::tail); nothing without a length.
-                    if (!strcmp(s, "pos_tail")) {
-                        MediaPane::clear(out);
-                        if (s_pos[0] && s_dur[0]) {
-                            char t[12];
-                            snprintf(t, sizeof(t), "/%s", s_dur);
-                            MegaOpen::CaptionTail::tail(out, (uint8_t)strlen(s_pos), t);
-                        }
-                        return true;
-                    }
                     // The track's cover (the app's, UiMedia keeps it on g_pane). None:
                     // no layer, so what the picture has under it shows (Screen::picture).
                     if (!strcmp(s, "cover")) {

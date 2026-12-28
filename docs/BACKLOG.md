@@ -17,6 +17,11 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-28 (#698): the owner's words of 2026-12-15 were done in another place.** «давай туди просто вольтаж … типу 13.4V якраз 5 символів» was about the text
+  beside the picture on the media screen; 2.0.2 put the voltage under the tryzub inside the scene `tryzubclock` and left the caption and its tail. Fixed on `fix/caption-short`.
+- **2026-12-28 (#698): the bench page draws the caption one cell off** (`web/benchsim/affa3.js` `valueCell`, and `info`): from the left, a pitch of 10, so a fifth
+  character runs into the picture. The glass has a pitch of 9 and sets the text against the picture. Its source branch `feat/screen-editor` is gone, so are
+  `web/preview/*`, which `tools/gen_screens.mjs` needs: that tool cannot run.
 - **2026-12-28 (#697): the feed's request to the board is full.** `CarFrame.query()` is 505 of the 512 characters its server takes (`CONFIG_HTTPD_MAX_URI_LEN`);
   one more name in `Sig.FEED` and the whole answer is refused. The A/C's three go in a second request (`Sig.FEED_AC`, every other round); the next signals go there.
 - **2026-12-28 (#697): stray values in `61 A0`.** 13 of 112 954 replies in the last 45 boots of `mo-4580` have byte 21 at 0 or 43-45 bar with another reply's bytes in
@@ -477,9 +482,8 @@ where.
     (`ScreenProfile.cpp` `animLine`: `L = n + pad + 3`, as the editor's
     `modes.js`): «The Weeknd» runs on `street`. The editor's contract, so not
     touched.
-  - The street screens have no cover: their picture carries the position's
-    tail (`scene:pos_tail`, OR-ed over the bottom rows), which a dithered
-    cover would make unreadable. The owner's call.
+  - The street screens have no cover. The position's tail in their picture,
+    the reason then, is gone since 2026-12-28 (#698). The owner's call.
   - TO DO before anyone runs `node tools/gen_screens.mjs`: it writes
     `docs/screen-profiles.default.json` from `web/preview/profiles.js`
     (feat/screen-editor), and the file was edited by hand here. Carry
@@ -2207,14 +2211,10 @@ where.
   names them with (2). (7) `scene:scope` in a profile is #369's oscilloscope
   (MusicViz); MediaPane's Lissajous scene is `scene:lissajous` in a profile only,
   its stored name (the pane setting) stays `scope`: two names for one scene.
-  (8) «0:00/3:45»: the position in the caption, "/3:45" drawn into the picture
-  (`scene:pos_tail`, CaptionTail::tail) on cells read off the owner's photo
-  (2026-12-13: a big cell 9 columns, ':' a whole cell, digits from the
-  picture's row 34, the fifth cell at its column 1), not swept on glass: a
-  column or two either way. A five-character position (10:00 and up) puts its
-  fifth character where the photo shows none: not seen. The previewer does not
-  know `scene:pos_tail` (draws it empty). The calibration screens calib_caption*
-  are out of the built-in file (CaptionTail::calib stays, unused).
+  (8) «0:00/3:45»: "/3:45" drawn into the picture. Removed 2026-12-28 (#698):
+  it covered the picture. The guess here that a fifth character lands on the
+  picture was wrong: the panel sets the field against the picture, "12:57" ends
+  where "1:26" does (`docs/screen-profile-2.md`, «The caption»).
 - **2026-12-12 — Companion build: «e: Daemon compilation failed: null» on every
   clean build (release/1.20 b99059c too).** The Kotlin daemon throws
   (`GradleKotlinCompilerWork.compileWithDaemon`) and Gradle falls back to an
