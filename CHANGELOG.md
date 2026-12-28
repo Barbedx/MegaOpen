@@ -8,6 +8,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ### Added
 - **The board's version in the panel menu**: Service › Firmware, read-only (needs the next board image).
 
+### Fixed
+- **The indicators' raw currents (`ind_cur_l` / `ind_cur_r`) were on the wrong sides** in Companion: on the owner's car the UCH gives them crossed against DDT's names. The arrows and the indicators' faults are unchanged.
+
 ## [2.1.0] - 2026-12-27
 
 Companion only: the board stays on 2.0.15 (no board image in this release). In short, against 2.0.19: actuator tests and resets in «Діагностика», a new 3D view with graphics settings, the street map, «Гра», the refuel window.

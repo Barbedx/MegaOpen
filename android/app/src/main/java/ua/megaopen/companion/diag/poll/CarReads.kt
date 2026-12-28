@@ -75,10 +75,17 @@ object CarReads {
         )
     }
 
-    /** `61 15`: the left and the right indicator's current, raw counts (DDT gives no unit). */
+    /**
+     * `61 15`: the left and the right indicator's current, raw counts (DDT gives no unit).
+     * The sides are crossed against DDT's names: on the owner's car (UCH J84_05_00, soft 0322,
+     * version 0460) DDT's «gauche» (bytes 2-3, from 0) carries the right lamps and «droite»
+     * (bytes 4-5) the left, in all 18 non-zero replies beside 0x60D's blink bits (2026-12-16, -22).
+     */
     fun uch2115(r: ByteArray, q: Ddt.Request): Pair<Int, Int>? {
         if (!answers(r, q)) return null
-        return (raw(r, q, "relecture courant clignotant a gauche") ?: return null) to (raw(r, q, "relecture courant clignotant a droite") ?: return null)
+        val left = raw(r, q, "relecture courant clignotant a droite") ?: return null
+        val right = raw(r, q, "relecture courant clignotant a gauche") ?: return null
+        return left to right
     }
 
     /**

@@ -41,8 +41,15 @@ class CarReadsTest {
         assertNull(CarReads.uch2114(DdtAsset.bytes("6114"), f14))
     }
 
+    /** Left to right, crossed against DDT's names; the car's replies with the side 0x60D blinked. */
     @Test fun theIndicatorCurrents() {
-        assertEquals(0x0102 to 0x0304, CarReads.uch2115(DdtAsset.bytes("611501020304"), i15))
+        assertEquals(0x0304 to 0x0102, CarReads.uch2115(DdtAsset.bytes("611501020304"), i15))
+        // right: boot 2190, 1797969616.343; boot 2155, 1797433454.207
+        assertEquals(0 to 0x029F, CarReads.uch2115(DdtAsset.bytes("6115029F000003FE016E029700000000"), i15))
+        assertEquals(0 to 0x0289, CarReads.uch2115(DdtAsset.bytes("61150289000003FE016C02C100000000"), i15))
+        // left: boot 2192, 1797973317.982; boot 2188, 1797966653.035
+        assertEquals(0x035E to 0, CarReads.uch2115(DdtAsset.bytes("61150000035E03FE017402B700000000"), i15))
+        assertEquals(0x021F to 0, CarReads.uch2115(DdtAsset.bytes("61150000021F03FE016F02B400000000"), i15))
         assertNull(CarReads.uch2115(DdtAsset.bytes("61150102"), i15))
     }
 }

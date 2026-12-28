@@ -200,8 +200,8 @@ class PollClientsTest {
         assertEquals(listOf(IndicatorsClient.OPEN, IndicatorsClient.R14, IndicatorsClient.R15, null), seq)
         assertEquals(2, sig["ind_fault_l"])   // left lamp out
         assertEquals(1, sig["ind_fault_r"])   // right open
-        assertEquals(300, sig["ind_cur_l"])
-        assertEquals(400, sig["ind_cur_r"])
+        assertEquals(400, sig["ind_cur_l"])   // bytes 4-5: DDT's sides are crossed (CarReads.uch2115)
+        assertEquals(300, sig["ind_cur_r"])
         assertNull(c.due(29_000))
         assertSame(IndicatorsClient.OPEN, c.due(30_030))
     }

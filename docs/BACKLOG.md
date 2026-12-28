@@ -17,6 +17,11 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-28 (#690): the UCH's `21 15` currents are crossed against DDT's names on this car.** All 18 non-zero replies (boots 2155, 2188,
+  2190, 2192, 2194) beside 0x60D byte 1: right blinking (12) in bytes 2-3 («gauche»), left (6) in bytes 4-5 («droite»). Companion's
+  `ind_cur_l/r` are fixed (`CarReads.uch2115`). Still by DDT's names: `web/diag` (`tools/webdiag_labels/uch.json:77`) and the bench's
+  reference (`src/benchsim/core/ClimRef.cpp`, `decode2115`). `21 14` (`ind_fault_l/r`): no proof either way, its indicator bits (byte 5,
+  from 0) are 0 in every reply of these boots; a lamp taken out on a known side would tell.
 - **2026-12-27 (#661): this car's UCH is 10058, not 10019.** The tab's scan on the head unit says `10058 UCH_BC84_S_0450_4C_A`
   (`hu-851907/2026-12-22/`, 21:05:08); supplier 001, soft 0322, version 0450, diag 76 is an exact match of DDT's `UCH_84_J84_05_00`.
   The entries below that say 10019 took a neighbour of it. Its other blocks there: 10088, 10014, 10073, 10032.
