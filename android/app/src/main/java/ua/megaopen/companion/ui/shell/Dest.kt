@@ -156,6 +156,8 @@ enum class ServicePage(val id: String) {
     /** «Діагностика» (renscan-in-companion.md): RenScan, the car's blocks, their faults and screens by pyren's database; «Читати постійно» on a value. */
     Diagnostics("diagnostics"),
     TestAlerts("test-alerts"),
+    /** «Тест протитуманок» (diag/FogTest): the front fogs by the UPC's test command, and by the UCH's own frame. */
+    FogTest("fog-test"),
     /**
      * «Машинка вручну»: listed only in developer mode (CarLook.dev; the list hides it, the
      * address still opens it). The shell puts the scene over it ([StageSlot]).

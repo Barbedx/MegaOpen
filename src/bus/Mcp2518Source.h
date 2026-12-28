@@ -64,8 +64,14 @@ public:
     // Normal mode (the chip ACKs and may send) or back to listen-only: a
     // controller restart either way, a few ms of frames lost. false: refused
     // (Bus::TxGate: the controller down, a latched fault, a quiet bus).
-    bool setTransmit(bool on, uint32_t nowMs);
+    // `once`: every frame goes out one time, never repeated by the controller
+    // (the fog test, src/diag/FogTest.h: a clash with the UCH's own frame is
+    // then one error, not a row of them). It ends with setTransmit(false),
+    // or with setTransmit(true): the plain normal mode.
+    bool setTransmit(bool on, uint32_t nowMs, bool once = false);
     bool transmitting() const { return _tx; }
+    // CiTREC now (car task, an SPI read of ~20 us): REC 7:0, TEC 15:8, flags 21:16.
+    uint32_t errorsNow();
     // One classic 11-bit frame. false: listen-only, or the chip's queue is full.
     bool send(uint32_t id, const uint8_t* data, uint8_t len);
     // Normal mode ended on its own (bus trouble); setTransmit(true) is refused
@@ -105,7 +111,7 @@ private:
     bool     _live = false;
     bool     _begun = false;          // begin() ran (succeeded or not) since the last end()
     bool     _spiUp = false;
-    bool     _tx = false, _txFault = false;
+    bool     _tx = false, _txFault = false, _once = false;
     uint32_t _txFrames = 0, _txCheckAtMs = 0;
 
     // Counters: the car task's own.

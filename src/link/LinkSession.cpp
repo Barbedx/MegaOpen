@@ -163,6 +163,38 @@ namespace Link
         result(f.type, f.chan, Result::Ok);
     }
 
+    // «Тест протитуманок» (§14b): start, stop, or "the app is still here"; the
+    // answer is always how it stands.
+    void Session::fogTest(const Frame& f)
+    {
+#if FEATURE_DIAG
+        if (f.len < 1 || f.payload[0] > 2) return result(f.type, f.chan, Result::Bad);
+        if (f.payload[0] == 1) App::CarDiag::fogStart();
+        else if (f.payload[0] == 0) App::CarDiag::fogStop(Diag::FogTest::Why::Stopped);
+        else App::CarDiag::fogKeep();
+        App::CarDiag::FogView v;
+        App::CarDiag::fogView(v);
+        FogStat s;
+        s.state = v.state;
+        s.why = (uint8_t)v.why;
+        s.period = v.period;
+        s.tecNow = v.tecNow;
+        s.tec = v.tec;
+        s.rec = v.rec;
+        s.leftMs = v.leftMs;
+        s.sent = v.st.sent;
+        s.uch = v.st.uch;
+        s.upc = v.st.upc;
+        s.upcOn = v.st.upcOn;
+        s.changes = v.st.changes;
+        uint8_t p[FOG_STAT_LEN];
+        fogStatPayload(s, p);
+        control(FOG_STAT, FIN, f.chan, p, sizeof(p));
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
     bool Session::knobOne()
     {
         if (!_hello || !s_knobTake) return false;
@@ -498,6 +530,7 @@ namespace Link
         // A request in flight finishes on the bus; its reply is dropped.
         if (_diag.on) App::CarDiag::release(App::CarDiag::Who::Link);
         App::ObdElm::close();
+        App::CarDiag::fogStop(Diag::FogTest::Why::Link);
 #endif
         _diag.on = false;
         // The rings are the board's again, and the knob events of a gone app go.
@@ -754,6 +787,7 @@ namespace Link
 #if FEATURE_DIAG
             caps.add("diag");
             caps.add("elm");
+            caps.add("fog");
 #endif
             caps.add("sig");   // SIG_SET goes to the car task in every main image
             if (s_knobTake) caps.add("knob");
@@ -881,6 +915,7 @@ namespace Link
             case DIAG_REQ:   diagReq(f); break;
             case SIG_SET:    sigSet(f); break;
             case LEDS:       ledsFrame(f); break;
+            case FOG_TEST:   fogTest(f); break;
             case ELM_OPEN: case ELM_IN: case ELM_CLOSE: elmFrame(f); break;
             default: break;        // an app newer than us: ignored
         }

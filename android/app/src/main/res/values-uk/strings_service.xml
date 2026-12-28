@@ -116,4 +116,24 @@
     <string name="roof_no">немає</string>
     <string name="roof_cycles">Циклів даху без помилок (ще не перевірено на машині): %1$s</string>
     <string name="roof_not_read">не прочитано</string>
+    <!-- «Тест протитуманок» (diag/FogTest) -->
+    <string name="fog_diag">Протитуманки: діагностика</string>
+    <string name="fog_frame">Протитуманки: кадр 0x60D</string>
+    <string name="fog_left">%1$d с · зупинити</string>
+    <string name="fog_need_fw">Потрібна прошивка %1$s</string>
+    <string name="fog_on">UPC: протитуманки ввімкнені, змін стану: %1$d</string>
+    <string name="fog_not_on">UPC: протитуманки не ввімкнені</string>
+    <string name="fog_unknown">UPC: стан ламп не прочитано</string>
+    <string name="fog_end_time">20 с минули</string>
+    <string name="fog_end_stopped">Зупинено</string>
+    <string name="fog_end_link">Нема зв’язку з платою</string>
+    <string name="fog_end_moving">Лише на стоянці: швидкість має бути 0</string>
+    <string name="fog_end_asleep">Шина спить</string>
+    <string name="fog_end_can">Помилка CAN</string>
+    <string name="fog_end_busy">Шина зайнята діагностикою</string>
+    <string name="fog_end_already">Протитуманки вже ввімкнені: вимкни їх важелем</string>
+    <string name="fog_end_key">Увімкни запалювання</string>
+    <string name="fog_end_refused">UPC відмовив</string>
+    <string name="fog_end_silent">UPC не відповів</string>
+    <string name="fog_end_board">Плата відмовила</string>
 </resources>

@@ -63,6 +63,14 @@ map; this file is the "where do I look" index for a session in the car.
   bit 2; at most once a minute, 8 a boot); the reply goes with the blackbox
   event. Flow control only in answer to a reply. Never add another transmit
   path; `tools/check_rules.py` fails on one.
+  **The fog test's 0x60D** (owner's exception, 2026-12-28, form #688: this one
+  frame, this one test): on the app's FOG_TEST the board repeats the UCH's last
+  0x60D with the position and front fog bits set, nothing else changed; 20 s
+  at most, standing and the key on, ended by a CAN error, 300 ms without the UCH,
+  3 s without the app, or the engine's stop-frame (`src/diag/FogTest.*`; the link: `mo-protocol-2.0.md` §14b).
+  No other id, no other bits, no general "send a frame". For the same test the
+  UPC's «fogs off» (`30 83 11` to 0x74D, `Obd::fogStop`) passes the gate always,
+  unarmed and on the move.
 - **Every finding goes into `docs/BACKLOG.md` → «Findings».** An
   inconsistency, a bug, a suspicion, dead code, a doubt about a doc: one entry
   (date, what, evidence, where), even when it is off the task. Do not fix it on
@@ -197,6 +205,7 @@ menu (Service): it is saved and survives a reboot, so set it back to `INF`. `TRC
 | LATEST.md / drive map / journal on GitHub missing or wrong | the app's log `latest:` lines (drive started / ended, files sent); megaopen-logs `mo-XXXX/LATEST.md`, `trips/` | Companion `android/.../latest/` (`LatestPublisher`: when; `Trip`: drive and journal; `Render`, `Geo`: the files); `docs/design/latest-page.md` |
 | GPS track missing / where the car was | the app's log `gps:` lines (on, permission, first fix, refused); megaopen-logs `hu-XXXXXX/<day>/<run>/gps-NNN.csv` | Companion `android/.../gps/GpsRecorder.kt` (receiver, permission), `GpsTrack.kt` (rate, CSV, pieces), `service/CompanionService.kt` (`foreground`: the location type); `docs/design/gps-track.md` |
 | OBD adapter (pyren / RenScan / Car Scanner through the app's TCP 35000), the app's diagnostic requests | `/api/obd` (`on`, `armed`, `state`, counters, `elm`), `[obd]`; the app sees DIAG_RESP refusals `e.obd_*` | `src/diag/ObdGate.*` (pairs, tiers), `src/diag/ReqSlot.*` (one in flight, refusal codes, `AppServe`), `src/app/CarDiag.cpp` (`appLoop`), `src/diag/ElmEngine.*` (the ELM327 text), `src/app/ObdElm.*` (the ELM task), `src/link/LinkSession.cpp` (`diagReq`, `elmFrame`), `src/link/MoData.*` (DIAG_REQ / DIAG_RESP, `ElmLines`); `docs/design/obd-adapter.md`, `mo-protocol-2.0.md` §10-11 |
+| fog test (Service › «Тест протитуманок»): does not start, ends early, the lamps blink | `[fog]` on the board (every second: ours, UCH, UPC, tec); the app's log `fog:` and `fog can, ms:` lines | `src/diag/FogTest.*`, `CarDiag.cpp` (`fogLoop`), `Mcp2518Source` (`once`); `android/.../diag/FogTest.kt`, `ui/service/pages/FogTestPage.kt` |
 | who sends on CAN A, in what order; normal mode on/off | `/api/obd`, `/api/diag`, `[diag]`, `[obd]`, `[can2] normal mode` | `src/diag/Scheduler.*` (one request in flight by priority: the stop-frame (urgent: the app's ECU hold does not stop it), then the app; leases; gates; the app's ECU hold), `src/diag/IsoTp.*` (the one ISO-TP), `src/app/CarDiag.cpp` (the glue); `docs/design/can-architecture.md` |
 
 Pins live only in `src/board/BoardProfile.h`. Feature flags: `src/Features.h`

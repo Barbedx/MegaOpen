@@ -465,9 +465,15 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, BENCHSIM, 'core')):
 # no frame of CarDiag's reaches the bus beside the ISO-TP and its checks.
 cd_src = strip_comments(read('src/app/CarDiag.cpp'))
 if len(re.findall(r'\.\s*send\s*\(', cd_src)) != 1:
-    problems.append('src/app/CarDiag.cpp: one Mcp2518Source send(), in sendFrame (the scheduler\'s)')
-if len(re.findall(r'\bsendFrame\b', cd_src)) != 2 or not re.search(r'Diag::Scheduler\s+\w+\s*\(\s*sendFrame\b', cd_src):
-    problems.append('src/app/CarDiag.cpp: sendFrame is handed to Diag::Scheduler only, never called')
+    problems.append('src/app/CarDiag.cpp: one Mcp2518Source send(), in sendFrame (the scheduler\'s and the fog test\'s)')
+if (len(re.findall(r'\bsendFrame\b', cd_src)) != 3 or not re.search(r'Diag::Scheduler\s+\w+\s*\(\s*sendFrame\b', cd_src)
+        or not re.search(r'Diag::FogTest\s+\w+\s*\(\s*sendFrame\b', cd_src)):
+    problems.append('src/app/CarDiag.cpp: sendFrame is handed to Diag::Scheduler and Diag::FogTest only, never called')
+# The fog test (the owner's exception, 2026-12-28, form #688) sends one id, 0x60D, and nothing else.
+fog_src = strip_comments(read('src/diag/FogTest.cpp'))
+if len(re.findall(r'\b_send\s*\(', fog_src)) != 1 or not re.search(r'\b_send\s*\(\s*ID\s*,\s*out\s*,', fog_src) \
+        or not re.search(r'\bID\s*=\s*0x60D\b', strip_comments(read('src/diag/FogTest.h'))):
+    problems.append('src/diag/FogTest.cpp: one send, of 0x60D made by compose() from the UCH\'s own (form #688)')
 # Every request of the app's port passes the firewall before it is queued.
 sch_body, _ = function_body(strip_comments(read('src/diag/Scheduler.cpp')), 'Port::startObd')
 if not sch_body or not re.search(r'\bObd::check\s*\(', sch_body):

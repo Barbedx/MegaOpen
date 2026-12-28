@@ -22,6 +22,38 @@ where.
 - **2026-12-28 (#697): stray values in `61 A0`.** 13 of 112 954 replies in the last 45 boots of `mo-4580` have byte 21 at 0 or 43-45 bar with another reply's bytes in
   them (boot 2188, 2190, 2206, 2212: `... E1 E1 19 19 ...`). The A/C pressure takes the median of three; `boost` and `eng_batt` come from the same replies unfiltered.
   Not known whether the log lost frames or the reply reached the app so.
+- **2026-12-28 (#688): the fog test has never met a real UCH or UPC.** What the car has to tell: whether the UPC lights the fogs at our
+  0x60D (0x625 byte 1 0x08, and by eye: 0x625 comes only every 100 ms, a shorter blink is not in it), at 10 ms or only at 5 ms, and
+  whether `tec` stays 0 beside the UCH's own 0x60D. The bench's car emulator was off the network, so no second node either.
+  `FogTest.FRAME_FW` in the app («потрібна прошивка 2.1.1») must be the release that brings the board's part. Where: `src/diag/FogTest.*`.
+  Bench (mo-8428, a temporary image with a simulated car, the controller in internal loopback): 1999 frames in 20.0 s, 1898 of the first 1900 gaps
+  10 ms, the longest 15.2 ms, UCH and UPC frames none lost; no ACK on the wire -> one frame, `can_error`; stop and 3 s of silence end it.
+  With ec8b447a (review's fixes), the same way: a word every 5 ms for 20 s ends by time, not «link»; a deaf UPC -> 5 ms after 5 s (~178 frames/s);
+  D+ dropped mid-test -> over in 2.9 s; the engine's flag -> the test over, `10 C0` and `17 FF 00` out in the plain normal mode with no controller restart
+  between; the key off -> over, and no start. `/api/status` beside the test: 46 -> ~70 ms (the bench's own car task load in it).
+- **2026-12-28 (#688, bench): mo-8428 falls off USB for good, with and WITHOUT the fog test; cause open.** Twice the same end: «Device Descriptor
+  Request Failed», `MO-UsbHeal` and `MO-UsbHealForce` no help. (1) boot 1292, the test and `/api/status` in a row; after the replug the boot was
+  1293, `poweron`: no panic, no watchdog restart; the coredump in flash is an old image's (`7995ac58`, benchsim's TWAI). (2) `D:/mo-build/fog/hang.py`:
+  2 repeats with the test ok, the control (no FOG_TEST, only `/api/status`): 1 ok, 1 lost, 0.9 s after the link opened.
+  `MO-UsbHealForceCtl` (once, 21:48, the owner's OK, form #692) did not bring it back either: hub and controller answered rc=3010 (Windows wants a reboot).
+  Common to both: Windows halted the IN pipe and `usb_link.py` cleared it (`clear_halt`) seconds before; other runs met one halt and lived.
+  The branch's USB code is 2.0.15's (`UsbPipe.cpp`: a comment). **(3) Clean 2.0.15 (eb9de312, another USB serial), no test, the halted pipe NOT cleared**
+  (`hang2.py noclear`: the tool closes the link and opens it again): 1 repeat ok (boot 1303), the second lost (boot 1304, 1.1 s after the link
+  opened, ~40 `/api/status` in). So it is older than the fog test, and `clear_halt` is not needed for it; a halted pipe came before all three.
+  Still open: the board's USB or the PC's (one PC, one root hub port, no other host tried). After (2) the boot went 1299 -> 1301: one more
+  start than the replug explains, maybe the bench rescue's restart, which then did not help; not proven.
+  **Not seen in the car on 2.0.15** (logs of 22-28.12, «Log reviews»): 19 boots, 11.4 h of link, no loss the board did not come back from by itself.
+  Next: the same scenario on another host (Android); `D:/mo-build/fog/bench-hang-nvs.bin` keeps the USB registers in NVS. The main image has no
+  watch for a deaf link (the recovery has: `RecoveryLink.cpp`, `s_deaf`). mo-8428 carries 2.0.15 with the serial MOBENCH550A.
+  Read in the code since (nothing found that could stop USB or HTTP): FOG_STAT and the log go to queues that drop when full, never wait; the car
+  task (prio 4, core 0) sleeps on its notify between passes; the critical sections copy one struct; TinyUSB's task has the highest priority.
+- **2026-12-28 (#688): one shot and a lost arbitration, not proven.** The fog test's mode sends each frame once (`Mcp2518Source`, `once`). What the
+  MCP2518FD does with a frame that LOSES ARBITRATION in that mode (dropped, or left in the one-frame FIFO) was not read: Microchip's manual (DS20005678) answered 403,
+  and internal loopback has no second node. No ACK was tried twice on the bench: the test ends, the controller is restarted. On the car a wrong
+  guess here shows as `refused=` in `[fog]` and the end `tx_refused`, or fewer of ours than counted; the restart at the end clears the FIFO.
+- **2026-12-28 (#696): «Діагностика» leaves the OBD adapter's switch on.** `RenScanHost.arm()` posts `on` and `arm` to `/api/obd`; nothing puts
+  `on` back, and the board stores it (`CarDiag.cpp`, `setObd`): after one armed command an external ELM app gets in for good. Read in the
+  code only. The fog test puts its own back (`FogTest.putBack`). Where: `android/.../diag/RenScanHost.kt:65`.
 - **2026-12-28 (#690): the UCH's `21 15` currents are crossed against DDT's names on this car.** All 18 non-zero replies (boots 2155, 2188,
   2190, 2192, 2194) beside 0x60D byte 1: right blinking (12) in bytes 2-3 («gauche»), left (6) in bytes 4-5 («droite»). Companion's
   `ind_cur_l/r` are fixed (`CarReads.uch2115`). Still by DDT's names: `web/diag` (`tools/webdiag_labels/uch.json:77`) and the bench's
@@ -4601,3 +4633,11 @@ starts after them. Newest at the bottom.
   confirmed by the owner at 15:48:08. Fixed: a rise of 20 L or more is said 10 s
   after the start (`journal/Detector.kt`). Replayed over these boots (6.1 h with
   the engine running): this refuel only. Not read: the other ids and lines.
+- **2026-12-28 (does the car's board fall off USB as the bench's does)** (repo at `2cce4a0`, push of 21:07). `mo-4580` `log-*` of boots 2188 ..
+  2224 (19, even numbers only, 2.0.15; 11.6 h of uptime logged), `hu-851907` 22-28.12 (26 runs, 13761 lines, 11.4 h with the link up): only
+  the `usb`, `usb link:`, `board HELLO`, `[usb]`, `[link]` lines and what stood around each loss. 18 losses ended with a new boot: each came
+  with the head unit going to sleep (radios off about 6 s before) and nothing in the app's log until it woke: no sign of the bench's hang.
+  9 losses with the head unit awake, the same boot after, back by itself in 0.3-2.9 s: the bus itself gone about 2 s on 22.12 20:33:59, 23.12 19:05:32,
+  24.12 14:56:52, 27.12 20:26:47 (two bus resets, then a new address); only the link opened again on 22.12 20:01:53, 20:52:46, 22:03:13,
+  24.12 15:46:06, 27.12 20:28:13. Cause of the nine not looked for. What the logs cannot tell: a hang while the head unit sleeps (the board
+  loses power too), and the board's last lines before a power loss. Not read: every other tag, the CAN rings. Next: boots after 2224.

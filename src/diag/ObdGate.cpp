@@ -69,6 +69,7 @@ namespace Diag
                 }
             }
             if (!replyId(tx)) return Verdict::Addr;
+            if (fogStop(tx, req, n)) return Verdict::Ok;
             switch (tierOf(req, n)) {
                 case Tier::Read:   return Verdict::Ok;
                 case Tier::Modify: return !armed ? Verdict::Arm : !standing ? Verdict::Moving : Verdict::Ok;
@@ -76,10 +77,15 @@ namespace Diag
             }
         }
 
+        bool fogStop(uint32_t tx, const uint8_t* req, uint16_t n)
+        {
+            return tx == 0x74D && req && n == 3 && req[0] == 0x30 && req[1] == 0x83 && req[2] == 0x11;
+        }
+
         bool appRead(uint32_t tx, const uint8_t* req, uint16_t n)
         {
             if (!req || n == 0 || n > MSG_MAX || tx == FUNCTIONAL || !replyId(tx)) return false;
-            return tierOf(req, n) == Tier::Read;
+            return tierOf(req, n) == Tier::Read || fogStop(tx, req, n);
         }
 
         const char* code(Verdict v)

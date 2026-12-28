@@ -23,6 +23,8 @@ sig_set_two 4d 4f 74 01 12 00 1f 00 0a 63 61 62 69 6e 5f 74 65 6d 70 00 c9 ff ff
 leds_blink 4d 4f 76 01 13 00 08 00 01 03 a0 0f 01 ff 80 00 a2 56 # LEDS knobs 1 (right), mode 3 (blink), 4000 ms, colour ff8000, chan 19
 leds_per_led 4d 4f 76 01 14 00 0b 00 02 02 e8 03 02 01 02 03 04 05 06 8f 27 # LEDS knobs 2 (left), mode 2 (per-LED), 1000 ms, colours 010203 040506, chan 20
 leds_hand_back 4d 4f 76 01 15 00 05 00 03 00 00 00 00 6b 42 # LEDS knobs 3, mode 0 (hand back), chan 21
+fog_start 4d 4f 77 01 16 00 01 00 01 85 c7 # FOG_TEST op 1 (start), chan 22
+fog_stat 4d 4f f7 01 16 00 14 00 01 00 0a 00 00 03 39 30 fd 02 00 00 4d 00 4c 00 4b 00 01 00 fe f8 # FOG_STAT running, why 0, 10 ms, tec 0, rec 3, 12345 ms left, ours 765, 60D 77, 625 76, with fogs 75, 1 change, chan 22
 result_reboot_ok 4d 4f 8f 01 01 00 08 00 03 00 00 00 00 00 00 00 51 a1 # RESULT for REBOOT: ok, arg 0, chan 1
 result_ota_offset 4d 4f 8f 01 03 00 08 00 51 07 00 00 00 10 00 00 5e b9 # RESULT for OTA_CHUNK: ota_offset (7), arg 4096, chan 3
 result_sig_unknown 4d 4f 8f 01 12 00 08 00 74 0d 00 00 02 00 00 00 e8 e3 # RESULT for SIG_SET: sig_unknown (13), arg 2 (entry 1 refused), chan 18

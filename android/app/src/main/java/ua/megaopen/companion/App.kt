@@ -207,6 +207,18 @@ class AppGraph(app: Application) {
                 try { android.system.Os.fsync(fd) } finally { android.system.Os.close(fd) }
             }.onFailure { boardLog.say("renscan: the folder is not synced: ${it.message}") }
         })
+    /** «Тест протитуманок» (diag/FogTest): on the app's scope, so leaving the page or a dark screen does not end it. */
+    val fogTest = ua.megaopen.companion.diag.FogTest(scope, arbiter, boardCall,
+        link = { moUp.value?.let { ua.megaopen.companion.diag.MoFogLink(it, liveOn = { capture.view.value.switches.live }) } },
+        car = { car.frames.value?.takeIf { it.source == "board" }?.values ?: emptyMap() },
+        awake = { on ->
+            if (on) wake.acquire(ua.megaopen.companion.diag.FogTest.AWAKE_MS) else if (wake.isHeld) wake.release()
+        }, say = boardLog::say, switched = java.io.File(app.filesDir, "fog-adapter"))
+        .also { f -> scope.launch { f.putBack(moUp.map { it?.hello?.takeIf { h -> !h.recovery }?.name }) } }
+    private val wake by lazy {
+        (app.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "MegaOpen:fog").apply { setReferenceCounted(false) }
+    }
     /** The car as RenScan scanned it (diag/CarFile): the poller's blocks, their faults requests, the codes' names. */
     val carBlocks = ua.megaopen.companion.diag.CarBlocks(java.io.File(app.filesDir, ua.megaopen.companion.diag.CarFile.NAME))
     /** The DDT database's X84 subset (assets/ddt): the poller's reads and the engine's code names, opened on the first use. */

@@ -9,8 +9,9 @@ It speaks link protocol 3 (docs/design/mo-protocol-2.0.md) far enough for the
 app to bring its session up: HELLO -> HELLO_ACK (a main image, caps `http
 leds sig knob`) and LAST_WORDS, PING -> PONG, HTTP_REQ -> a small JSON reply
 (/api/status, /api/obd with the arm, else 404), LEDS / SIG_SET -> RESULT ok, DIAG_REQ -> the
-engine (0x7E0) with two fault codes and nobody else, any other request ->
-RESULT no_cap. It adds the USB filler byte after a frame of 64*k bytes, as
+engine (0x7E0) with two fault codes, the UPC's front fogs (0x74D `30 83`) and nobody else,
+FOG_TEST -> a test of 20 s (--no-fog: a board without it), CAN_START -> the UCH's 0x60D and
+the UPC's 0x625 ten times a second, any other request -> RESULT no_cap. It adds the USB filler byte after a frame of 64*k bytes, as
 the board does, and drops the session after 3 s without a frame from the app
 after its HELLO (the board's "app gone"). Every frame in and out is logged.
 """
@@ -25,6 +26,8 @@ import time
 HELLO, PING, REBOOT = 0x01, 0x02, 0x03
 HTTP_REQ, HTTP_CLOSE = 0x10, 0x11
 LEDS, SIG_SET = 0x76, 0x74
+CAN_START, CAN_STOP, CAN_FRAMES = 0x60, 0x61, 0xE0
+FOG_TEST, FOG_STAT = 0x77, 0xF7
 HELLO_ACK, PONG, LAST_WORDS, RESULT = 0x81, 0x82, 0x84, 0x8F
 HTTP_RESP, EVENT = 0x90, 0xA0
 FIN = 1
@@ -33,7 +36,8 @@ OK, NO_CAP = 0, 3
 PROTO = 3
 NAMES = {HELLO: "HELLO", PING: "PING", REBOOT: "REBOOT", HTTP_REQ: "HTTP_REQ", HTTP_CLOSE: "HTTP_CLOSE",
          0x20: "BEAT", LEDS: "LEDS", SIG_SET: "SIG_SET", 0x60: "CAN_START", 0x61: "CAN_STOP", 0x62: "RING_STAT",
-         0x65: "BB_LIST", 0x70: "DIAG_REQ", 0x71: "ELM_OPEN", 0x72: "ELM_IN", 0x73: "ELM_CLOSE"}
+         0x65: "BB_LIST", 0x70: "DIAG_REQ", 0x71: "ELM_OPEN", 0x72: "ELM_IN", 0x73: "ELM_CLOSE",
+         FOG_TEST: "FOG_TEST"}
 
 
 def crc16(data, crc=0xFFFF):
@@ -73,6 +77,10 @@ class Session:
         # --engine 10250 (a diesel): the injectors' codes `21 AD` and two records a repair resets
         self.engine = {0xAD: bytearray(b"\xFFABCDEFBCDEFGCDEFGHDEFGHI"), 0xAE: bytearray([0x11]) * 40, 0xAC: bytearray([0x11]) * 80}
         self.obd_until = 0
+        self.upc_until = 0             # the UPC's own output test: the fogs on
+        self.fog = None                # the board's 0x60D test: start time
+        self.fog_why = 0
+        self.can = 0                   # the stream's number: a new one ends the last
         ident = lambda b: bytearray(5) + bytearray([b]) + bytearray(16)
         roof = ident(0x04)
         roof[6:9], roof[14:18] = b"330", b"\x00\x05\x00\x01"      # DDT's UCT_E84_SERIE_3
@@ -93,7 +101,7 @@ class Session:
         lw = self.args.last_words.encode()
         ack = {"proto": PROTO, "fw": "2.0.0-fake", "build": "fake", "name": self.args.name, "chans": 2,
                "upMs": int((time.time() - self.t0) * 1000), "via": "usb", "boot": self.boot, "reset": "poweron",
-               "image": "main", "crashes": 0, "caps": ["http", "leds", "sig", "knob"], "rings": [],
+               "image": "main", "crashes": 0, "caps": ["http", "leds", "sig", "knob"] + ([] if self.args.no_fog else ["fog"]), "rings": [],
                "bb": {"slots": 3, "dumped": 0}, "lw": len(lw)}
         self.send(HELLO_ACK, 0, json.dumps(ack, separators=(",", ":")).encode())
         for i in range(0, len(lw), 1024):
@@ -193,6 +201,19 @@ class Session:
                     self.test_until = time.time() + 5
                 running = time.time() < self.test_until
                 reply = bytes.fromhex(self.args.test_refuse) if self.args.test_refuse else bytes([0x70, req[1], 1 if running else 2])
+        elif tx == 0x74D:
+            # the UPC: `30 83 00 TT` the front fogs on for TT x 0.64 s, `30 83 11` off
+            if req[:1] in (b"\x10", b"\x3E"):
+                reply = bytes([req[0] + 0x40]) + req[1:2]
+            elif req[:2] == b"\x30\x83" and req[2] == 0x11:
+                self.upc_until = 0
+                reply = b"\x70\x83\x11"
+            elif req[:2] == b"\x30\x83" and len(req) == 4:
+                if time.time() > self.armed_until:
+                    self.send(DIAG_RESP, chan, struct.pack("<BBHHHI", 3, 9, 0, 0, 0, 0))
+                    return
+                self.upc_until = time.time() + req[3] * 0.64
+                reply = b"\x70" + req[1:]
         elif tx in self.cells:
             # a block with a memory: `3B id data` is kept (armed only), `21 id` gives it back
             sid, cell, cells = req[:1], req[1:2], self.cells[tx]
@@ -225,6 +246,39 @@ class Session:
         else:
             self.send(DIAG_RESP, chan, struct.pack("<BBHHHI", 0, 0, len(reply), 0, 0, tx + 8) + reply)
 
+    def fog_left(self):
+        left = 20 - (time.time() - self.fog) if self.fog else 0
+        if self.fog and left <= 0:
+            self.fog, self.fog_why, left = None, 1, 0
+        return left
+
+    def fog_test(self, chan, op):
+        """FOG_TEST (§14b): 0 stop, 1 start, 2 still here; the answer is how it stands."""
+        if op == 1 and not self.fog:
+            self.fog, self.fog_why = time.time(), 0
+        elif op == 0 and self.fog:
+            self.fog, self.fog_why = None, 2
+        left = self.fog_left()
+        ran = 20 - left if self.fog else 0
+        self.send(FOG_STAT, chan, struct.pack("<BBBBBBHIHHHH", 1 if self.fog else 0, self.fog_why, 10 if self.fog else 0, 0, 0, 0,
+                                              int(left * 1000), int(ran * 90), int(ran * 10), int(ran * 10), int(ran * 10), 0), quiet=op == 2)
+
+    def can_stream(self, n):
+        seq, t0 = 0, time.time()
+        while self.alive and self.can == n:
+            on = self.fog_left() > 0
+            lit = on or time.time() < self.upc_until
+            recs = [(0x60D, 0, bytes.fromhex("00060000287a0f00")), (0x625, 0, bytes([0x82, 0x68 if lit else 0x60, 0xD6, 0x11]))]
+            if on:
+                recs += [(0x60D, 1, bytes.fromhex("04070000287a0f00"))] * 9
+            body = b"".join(struct.pack("<IIBB", i * 10000, cid, len(d), tx) + d.ljust(8, b"\0") for i, (cid, tx, d) in enumerate(recs))
+            try:
+                self.send(CAN_FRAMES, seq, struct.pack("<QIHH", int((time.time() - t0) * 1e6), 0, len(recs), 0) + body, quiet=True)
+            except OSError:
+                return
+            seq = seq + 1 & 0xFFFF
+            time.sleep(0.1)
+
     def frame(self, t, flags, chan, p):
         self.last = time.time()
         if t != PING:
@@ -244,6 +298,15 @@ class Session:
             pass
         elif t == 0x70:
             self.diag_req(chan, p)
+        elif t == FOG_TEST and not self.args.no_fog:
+            self.fog_test(chan, p[0])
+        elif t == CAN_START:
+            self.can += 1
+            threading.Thread(target=self.can_stream, args=(self.can,), daemon=True).start()
+            self.result(t, chan, OK)
+        elif t == CAN_STOP:
+            self.can += 1
+            self.result(t, chan, OK)
         elif t in (LEDS, SIG_SET):
             self.result(t, chan, OK)
         else:
@@ -325,6 +388,7 @@ def main():
     ap.add_argument("--codes", default="5702023520030060", help="the engine's reply to 17 FF 00, hex (570125024E: 2502 stored)")
     ap.add_argument("--live", default="", help="what /api/live answers: speed=50,ac_request=1,... (none: 404)")
     ap.add_argument("--a0", default="", help="the engine's reply to 21 A0, hex")
+    ap.add_argument("--no-fog", action="store_true", help="a board without the 0x60D test (2.0.15): no `fog` cap, FOG_TEST no_cap")
     args = ap.parse_args()
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

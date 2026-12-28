@@ -306,7 +306,7 @@ class LinkSession(
                 lwBuf.write(f.payload)
                 if (f.fin) lastWords.complete(String(lwBuf.toByteArray(), Charsets.UTF_8))
             }
-            Frames.RESULT, Frames.RING_INFO, Frames.RING_DATA, Frames.BB_INFO, Frames.BB_DATA, Frames.DIAG_RESP -> {
+            Frames.RESULT, Frames.RING_INFO, Frames.RING_DATA, Frames.BB_INFO, Frames.BB_DATA, Frames.DIAG_RESP, Frames.FOG_STAT -> {
                 val c = calls[f.chan] ?: return       // a late answer to a request given up on
                 try {
                     if (c.take(f)) c.done.complete(Unit)

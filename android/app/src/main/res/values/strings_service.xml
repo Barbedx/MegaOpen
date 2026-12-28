@@ -121,4 +121,24 @@
     <string name="roof_no">no</string>
     <string name="roof_cycles">Roof cycles without an error (not checked on the car yet): %1$s</string>
     <string name="roof_not_read">not read</string>
+    <!-- «Тест протитуманок» (diag/FogTest) -->
+    <string name="fog_diag">Fog lights: diagnostics</string>
+    <string name="fog_frame">Fog lights: frame 0x60D</string>
+    <string name="fog_left">%1$d s · stop</string>
+    <string name="fog_need_fw">Needs firmware %1$s</string>
+    <string name="fog_on">UPC: fog lights on, state changes: %1$d</string>
+    <string name="fog_not_on">UPC: fog lights not on</string>
+    <string name="fog_unknown">UPC: lamp state not read</string>
+    <string name="fog_end_time">20 s are over</string>
+    <string name="fog_end_stopped">Stopped</string>
+    <string name="fog_end_link">No link to the board</string>
+    <string name="fog_end_moving">Only when parked: the speed must be 0</string>
+    <string name="fog_end_asleep">The bus is asleep</string>
+    <string name="fog_end_can">CAN error</string>
+    <string name="fog_end_busy">The bus is busy with diagnostics</string>
+    <string name="fog_end_already">The fog lights are on already: switch them off first</string>
+    <string name="fog_end_key">Switch the ignition on</string>
+    <string name="fog_end_refused">The UPC refused</string>
+    <string name="fog_end_silent">The UPC did not answer</string>
+    <string name="fog_end_board">The board refused</string>
 </resources>

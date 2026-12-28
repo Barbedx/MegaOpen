@@ -5,6 +5,7 @@
 #include "../bus/Frame.h"
 #include "../bus/TxGate.h"
 #include "../diag/EngStop.h"
+#include "../diag/FogTest.h"
 #include "../diag/ReqSlot.h"
 
 namespace Vehicle { class State; }
@@ -69,6 +70,25 @@ namespace App
         bool poll(Who who, Diag::DiagResult& res, const uint8_t*& reply);
         // Done with it, or gone before it was done (the result is dropped).
         void release(Who who);
+
+        // ---- «Тест протитуманок» (the link task; src/diag/FogTest.h) ------------------
+        // The one way the board sends a frame of the car's own: 0x60D, for 20 s at
+        // most, asked for by the app each time and by nothing else. While it runs
+        // the diagnostic requests are refused obd_busy (its controller mode sends
+        // each frame once).
+        void fogStart();                       // taken by the car task's next pass
+        void fogKeep();                        // the app is there: every FogTest::KEEP_MS at least
+        void fogStop(Diag::FogTest::Why why);
+        struct FogView {
+            uint8_t  state = 0;                // 0 not running, 1 running, 2 asked for
+            Diag::FogTest::Why why = Diag::FogTest::Why::None;   // how the last one ended, or why it did not start
+            uint8_t  period = 0;               // ms
+            uint8_t  tecNow = 0;               // the controller's, once a second, a test or not
+            uint8_t  tec = 0, rec = 0;         // the controller's error counters, the largest of the test
+            uint16_t leftMs = 0;
+            Diag::FogTest::Stats st;
+        };
+        void fogView(FogView& out);
 
         // The battery for the ELM's ATRV, V x100 (the bus's); 0 unknown.
         uint16_t battX100();

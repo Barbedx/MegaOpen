@@ -224,6 +224,13 @@ void test_leds()
     TEST_ASSERT_EQUAL_UINT8(0, c.n);
 }
 
+void test_fog_start()
+{
+    Got g = parse("fog_start", FOG_TEST, 22);
+    TEST_ASSERT_EQUAL_UINT32(1, g.p.size());
+    TEST_ASSERT_EQUAL_UINT8(1, g.p[0]);
+}
+
 // ---- board -> app: build the vector ----------------------------------------------
 
 static void same(const char* name, uint8_t type, uint16_t chan, const uint8_t* p, size_t n)
@@ -233,6 +240,23 @@ static void same(const char* name, uint8_t type, uint16_t chan, const uint8_t* p
     const Bytes& want = vec(name);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(want.size(), len, name);
     TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(want.data(), out, len, name);
+}
+
+void test_fog_stat()
+{
+    FogStat s;
+    s.state = 1;
+    s.period = 10;
+    s.rec = 3;
+    s.leftMs = 12345;
+    s.sent = 765;
+    s.uch = 77;
+    s.upc = 76;
+    s.upcOn = 75;
+    s.changes = 1;
+    uint8_t p[FOG_STAT_LEN];
+    fogStatPayload(s, p);
+    same("fog_stat", FOG_STAT, 22, p, sizeof(p));
 }
 
 void test_results()
@@ -343,6 +367,8 @@ int main(int, char**)
     RUN_TEST(test_elm);
     RUN_TEST(test_sig_set);
     RUN_TEST(test_leds);
+    RUN_TEST(test_fog_start);
+    RUN_TEST(test_fog_stat);
     RUN_TEST(test_results);
     RUN_TEST(test_can_frames);
     RUN_TEST(test_ring_replies);

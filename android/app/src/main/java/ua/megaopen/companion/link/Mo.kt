@@ -406,6 +406,29 @@ object Mo {
         return w.done()
     }
 
+    // ---- the fog test (§14b) ----------------------------------------------------------------
+    const val FOG_STOP = 0
+    const val FOG_START = 1
+    /** The app is still here; the board ends the test after 3 s without a word. */
+    const val FOG_KEEP = 2
+    const val FOG_IDLE = 0
+    const val FOG_RUNNING = 1
+
+    /**
+     * FOG_STAT `F7`: [state] (FOG_IDLE, FOG_RUNNING, 2 starting), [why] the board's `Diag::FogTest::Why`,
+     * [periodMs], [tecNow] the CAN controller's transmit errors now, [tec] / [rec] the most in the test,
+     * [leftMs], [sent] the board's frames, [uch] the UCH's own, [upc] the UPC's, [upcOn] of them with the
+     * front fogs on, [changes] of that bit.
+     */
+    data class FogStat(val state: Int, val why: Int, val periodMs: Int, val tecNow: Int, val tec: Int, val rec: Int, val leftMs: Int,
+                       val sent: Long, val uch: Int, val upc: Int, val upcOn: Int, val changes: Int)
+
+    fun fogStat(p: ByteArray): FogStat? {
+        if (p.size < 20) return null
+        val r = R(p)
+        return FogStat(r.u8(), r.u8(), r.u8(), r.u8(), r.u8(), r.u8(), r.u16(), r.u32(), r.u16(), r.u16(), r.u16(), r.u16())
+    }
+
     // ---- little-endian writer / reader ----------------------------------------------------
 
     private class W(n: Int) {

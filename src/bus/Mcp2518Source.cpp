@@ -80,6 +80,7 @@ bool Mcp2518Source::start(uint32_t nowMs)
     // to reception.
     s.mDriverTransmitFIFOSize = 1;
     s.mControllerTransmitFIFOSize = 1;
+    if (_once) s.mControllerTransmitFIFORetransmissionAttempts = ACAN2517FDSettings::Disabled;
     s.mControllerTXQSize = 0;
     // 8-byte slots: classic frames only, and 32 of them fit the chip's 2 KB RAM
     // where 32 of the default 64-byte slots would make begin() fail.
@@ -143,7 +144,7 @@ void Mcp2518Source::service(uint32_t nowMs)
             LOGW("can2", "diagnostic read stopped: %s (tec=%u trec=0x%08lX); listen-only",
                            !_live ? "controller down" : passiveOrOff ? "error passive / bus off" : "transmit errors",
                            (unsigned)tec, (unsigned long)trec);
-            _tx = false;
+            _tx = _once = false;
             if (_live) start(nowMs);
         }
     }
@@ -242,9 +243,11 @@ IVehicleSource::Stats Mcp2518Source::stats() const
 
 // ---- the diagnostic read --------------------------------------------------------
 
-bool Mcp2518Source::setTransmit(bool on, uint32_t nowMs)
+uint32_t Mcp2518Source::errorsNow() { return _live ? g_can.errorCounters() : 0; }
+
+bool Mcp2518Source::setTransmit(bool on, uint32_t nowMs, bool once)
 {
-    if (on == _tx) return true;
+    if (on == _tx && (on && once) == _once) return true;
     // Normal mode on a silent bus (the car off, or not 500k) would put error
     // frames on it: only while the bus is heard and no fault is latched.
     if (on) {
@@ -255,12 +258,13 @@ bool Mcp2518Source::setTransmit(bool on, uint32_t nowMs)
         }
     }
     _tx = on;
+    _once = on && once;
     const bool ok = start(nowMs);
     _txCheckAtMs = nowMs;
-    LOGI("can2", "%s at %uk%s", on ? "normal mode (diagnostic read)" : "back to listen-only",
+    LOGI("can2", "%s at %uk%s", !on ? "back to listen-only" : _once ? "normal mode (fog test, each frame once)" : "normal mode (diagnostic read)",
                    kbps(Bus::TxGate::BITRATE), ok ? "" : " - begin FAILED");
     if (!ok) {
-        _tx = false;
+        _tx = _once = false;
         start(nowMs);
         _retryAtMs = nowMs + RETRY_MS;
         return false;

@@ -138,6 +138,20 @@ namespace Link
     // ELM_OUT's FIN: the prompt `>` is in these bytes.
     bool elmPrompt(const uint8_t* d, size_t n);
 
+    // ---- the fog test (§14b) -----------------------------------------------------
+    // FOG_STAT: u8 state (0 not running, 1 running, 2 starting), u8 why
+    // (Diag::FogTest::Why), u8 period ms, u8 tecNow (once a second, a test or not:
+    // the other test's errors), u8 tec, u8 rec (the test's largest), u16 leftMs,
+    // u32 sent, u16 uch, u16 upc, u16 upcOn, u16 changes.
+    struct FogStat {
+        uint8_t  state = 0, why = 0, period = 0, tecNow = 0, tec = 0, rec = 0;
+        uint16_t leftMs = 0;
+        uint32_t sent = 0;
+        uint16_t uch = 0, upc = 0, upcOn = 0, changes = 0;
+    };
+    constexpr size_t FOG_STAT_LEN = 20;
+    void fogStatPayload(const FogStat& s, uint8_t out[FOG_STAT_LEN]);
+
     inline void put16(uint8_t* p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
     inline void put32(uint8_t* p, uint32_t v) { put16(p, (uint16_t)v); put16(p + 2, (uint16_t)(v >> 16)); }
 

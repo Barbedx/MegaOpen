@@ -96,6 +96,8 @@ commit. Background: `megaopen-2.0.md` §2.3, §13, §14 (decisions 1-10 win).
 | `74` | SIG_SET | app→board | RESULT |
 | `F5` | KNOB | board→app | — |
 | `76` | LEDS | app→board | RESULT |
+| `77` | FOG_TEST | app→board | FOG_STAT |
+| `F7` | FOG_STAT | board→app | — |
 
 ## 3. HELLO (protocol 3)
 
@@ -112,7 +114,7 @@ must fit 1024 bytes) keeps `proto fw build name chans upMs via` and adds:
 | `why` | string | recovery only: `manual` (REBOOT recovery, panel menu) or `crashes` (three crash resets under 60 s, decision 2); absent in main |
 | `crashes` | u8 | the RTC crash counter now (0..3) |
 | `main` | bool | recovery only: the main slot holds a valid image (`start-main` can work) |
-| `caps` | string[] | what this image serves, from: `ota`, `can`, `ring`, `bb`, `diag`, `elm`, `sig`, `knob`, `leds`, `http`. Recovery: `["ota"]`. Main: all but `ota` |
+| `caps` | string[] | what this image serves, from: `ota`, `can`, `ring`, `bb`, `diag`, `elm`, `sig`, `knob`, `leds`, `http`, `fog` (§14b). Recovery: `["ota"]`. Main: all but `ota` |
 | `rings` | object[] | main only, one per ring: `{"id":0,"name":"can","seg":65536,"size":4194304,"small":false,"oldest":N,"newest":N,"lost":N,"lostFrames":N}`; `id 1 name log` the same keys (`lostFrames` 0). `small`: PSRAM gave 1 MB instead of 4 MB |
 | `bb` | object | main only: `{"slots":3,"dumped":n}`; `dumped` = slots holding an event not yet acked (pull them, §9) |
 | `lw` | u16 | bytes of last words that follow in LAST_WORDS frames; 0 none |
@@ -488,6 +490,30 @@ board's.
 `RESULT ok`; `bad` on a wrong `n`/mode. A new LEDS replaces the previous one
 for the same ring. Blink and pulse: 2 Hz. Link down: the rings return to
 the board's state at once. At most 10 LEDS a second.
+
+## 14b. The fog test (`77`, `F7`), the owner's form #688
+
+**FOG_TEST `77`**, app→board: `u8 op`: 0 stop, 1 start, 2 still here. The
+answer is always FOG_STAT (a wrong op: `RESULT bad`). The app sends 2 every
+250 ms while the test runs; 3 s without any FOG_TEST, or the link gone, ends
+it. There is nothing to choose: the frame, its bits, its rate and the 20 s
+are the board's (`src/diag/FogTest.h`).
+
+**FOG_STAT `F7`**, board→app, `FIN`, `chan` = the request's, 20 bytes:
+
+| size | field |
+| --- | --- |
+| 1 | `u8 state`: 0 not running, 1 running, 2 starting |
+| 1 | `u8 why` it ended or did not start: 0 none, 1 time, 2 stopped, 3 link, 4 moving, 5 asleep (no 0x60D), 6 CAN error, 7 the controller did not go to normal mode, 8 busy (a diagnostic request; also the engine's stop-frame in the middle of a test), 9 the fogs are on already, 10 the key off (0x60D: acc and ignition 0) |
+| 1 | `u8 period`: ms between our frames now |
+| 1 | `u8 tecNow`: the controller's transmit errors, read once a second with or without a test |
+| 1+1 | `u8 tec`, `u8 rec`: the largest in this test |
+| 2 | `u16 leftMs` |
+| 4 | `u32 sent`: our 0x60D |
+| 2+2 | `u16 uch`, `u16 upc`: the UCH's 0x60D and the UPC's 0x625 heard |
+| 2+2 | `u16 upcOn`: 0x625 with the fogs on; `u16 changes` of that bit |
+
+While it runs every DIAG_REQ and ELM request is refused `obd_busy`.
 
 ## 15. Result codes (RESULT byte 1)
 

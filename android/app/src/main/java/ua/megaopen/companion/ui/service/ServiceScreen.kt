@@ -10,6 +10,7 @@ import ua.megaopen.companion.ui.service.pages.BackgroundPage
 import ua.megaopen.companion.ui.service.pages.BeatPage
 import ua.megaopen.companion.ui.service.pages.CanPage
 import ua.megaopen.companion.ui.service.pages.RenScanPage
+import ua.megaopen.companion.ui.service.pages.FogTestPage
 import ua.megaopen.companion.ui.service.pages.GfxTestPage
 import ua.megaopen.companion.ui.service.pages.JournalPage
 import ua.megaopen.companion.ui.service.pages.LinkPage
@@ -49,6 +50,7 @@ fun ServiceScreen(graph: AppGraph, page: ServicePage?) {
             ServicePage.Background -> BackgroundPage(graph)
             ServicePage.Diagnostics -> RenScanPage(graph)
             ServicePage.TestAlerts -> TestAlertsPage(graph)
+            ServicePage.FogTest -> FogTestPage(graph)
             ServicePage.Manual -> ManualPage(graph)
             ServicePage.Snapshot -> SnapshotPage(graph)
             ServicePage.Voice -> VoicePage(graph)
@@ -67,6 +69,7 @@ fun title(p: ServicePage): Int = when (p) {
     ServicePage.Background -> R.string.page_background
     ServicePage.Diagnostics -> R.string.page_diagnostics
     ServicePage.TestAlerts -> R.string.page_test_alerts
+    ServicePage.FogTest -> R.string.page_fog_test
     ServicePage.Manual -> R.string.page_manual
     ServicePage.Snapshot -> R.string.page_snapshot
     ServicePage.Voice -> R.string.page_voice

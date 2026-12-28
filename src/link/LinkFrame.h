@@ -43,6 +43,7 @@ namespace Link
         ELM_CLOSE  = 0x73,   //   -> RESULT
         SIG_SET    = 0x74,   // main (§13): entries of name, op, i32 -> RESULT
         LEDS       = 0x76,   // main (§14): knobs, mode, u16 ms, n, colours -> RESULT
+        FOG_TEST   = 0x77,   // main (§14b): u8 op (0 stop, 1 start, 2 still here) -> FOG_STAT
         HELLO_ACK  = 0x81,
         PONG       = 0x82,
         LAST_WORDS = 0x84,   // the previous run's log tail, after HELLO_ACK
@@ -57,6 +58,7 @@ namespace Link
         BB_DATA    = 0xE6,
         DIAG_RESP  = 0xF0,   // MoData.h diagRespFrame
         KNOB       = 0xF5,   // §14: 8-byte records, Knobs::KnobRec
+        FOG_STAT   = 0xF7,   // §14b: MoData.h fogStatPayload
         ELM_OUT    = 0xF2,   // the ELM's text; FIN with the prompt
     };
 
