@@ -37,6 +37,7 @@ where.
   opened, ~40 `/api/status` in). So it is older than the fog test, and `clear_halt` is not needed for it; a halted pipe came before all three.
   Still open: the board's USB or the PC's (one PC, one root hub port, no other host tried). After (2) the boot went 1299 -> 1301: one more
   start than the replug explains, maybe the bench rescue's restart, which then did not help; not proven.
+  **Not seen in the car on 2.0.15** (logs of 22-28.12, «Log reviews»): 19 boots, 11.4 h of link, no loss the board did not come back from by itself.
   Next: the same scenario on another host (Android); `D:/mo-build/fog/bench-hang-nvs.bin` keeps the USB registers in NVS. The main image has no
   watch for a deaf link (the recovery has: `RecoveryLink.cpp`, `s_deaf`). mo-8428 carries 2.0.15 with the serial MOBENCH550A.
   Read in the code since (nothing found that could stop USB or HTTP): FOG_STAT and the log go to queues that drop when full, never wait; the car
@@ -45,6 +46,9 @@ where.
   MCP2518FD does with a frame that LOSES ARBITRATION in that mode (dropped, or left in the one-frame FIFO) was not read: Microchip's manual (DS20005678) answered 403,
   and internal loopback has no second node. No ACK was tried twice on the bench: the test ends, the controller is restarted. On the car a wrong
   guess here shows as `refused=` in `[fog]` and the end `tx_refused`, or fewer of ours than counted; the restart at the end clears the FIFO.
+- **2026-12-28 (#696): «Діагностика» leaves the OBD adapter's switch on.** `RenScanHost.arm()` posts `on` and `arm` to `/api/obd`; nothing puts
+  `on` back, and the board stores it (`CarDiag.cpp`, `setObd`): after one armed command an external ELM app gets in for good. Read in the
+  code only. The fog test puts its own back (`FogTest.putBack`). Where: `android/.../diag/RenScanHost.kt:65`.
 - **2026-12-28 (#690): the UCH's `21 15` currents are crossed against DDT's names on this car.** All 18 non-zero replies (boots 2155, 2188,
   2190, 2192, 2194) beside 0x60D byte 1: right blinking (12) in bytes 2-3 («gauche»), left (6) in bytes 4-5 («droite»). Companion's
   `ind_cur_l/r` are fixed (`CarReads.uch2115`). Still by DDT's names: `web/diag` (`tools/webdiag_labels/uch.json:77`) and the bench's
@@ -4624,3 +4628,11 @@ starts after them. Newest at the bottom.
   confirmed by the owner at 15:48:08. Fixed: a rise of 20 L or more is said 10 s
   after the start (`journal/Detector.kt`). Replayed over these boots (6.1 h with
   the engine running): this refuel only. Not read: the other ids and lines.
+- **2026-12-28 (does the car's board fall off USB as the bench's does)** (repo at `2cce4a0`, push of 21:07). `mo-4580` `log-*` of boots 2188 ..
+  2224 (19, even numbers only, 2.0.15; 11.6 h of uptime logged), `hu-851907` 22-28.12 (26 runs, 13761 lines, 11.4 h with the link up): only
+  the `usb`, `usb link:`, `board HELLO`, `[usb]`, `[link]` lines and what stood around each loss. 18 losses ended with a new boot: each came
+  with the head unit going to sleep (radios off about 6 s before) and nothing in the app's log until it woke: no sign of the bench's hang.
+  9 losses with the head unit awake, the same boot after, back by itself in 0.3-2.9 s: the bus itself gone about 2 s on 22.12 20:33:59, 23.12 19:05:32,
+  24.12 14:56:52, 27.12 20:26:47 (two bus resets, then a new address); only the link opened again on 22.12 20:01:53, 20:52:46, 22:03:13,
+  24.12 15:46:06, 27.12 20:28:13. Cause of the nine not looked for. What the logs cannot tell: a hang while the head unit sleeps (the board
+  loses power too), and the board's last lines before a power loss. Not read: every other tag, the CAN rings. Next: boots after 2224.

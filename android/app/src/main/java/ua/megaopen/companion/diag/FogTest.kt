@@ -8,18 +8,29 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import ua.megaopen.companion.car.Sig
 import ua.megaopen.companion.link.Frames
+import ua.megaopen.companion.link.HttpWire
 import ua.megaopen.companion.link.Mo
 import ua.megaopen.companion.link.MoUp
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 
 /** What [FogTest] needs of the link beside the diagnostic requests. */
 interface FogLink {
+    /** The board's name (HELLO). */
+    val board: String
     /** The board sends the test's frame itself (HELLO's `fog`). */
     val canFrame: Boolean
     /** One FOG_TEST; IOException when the board does not answer. */
@@ -32,6 +43,7 @@ interface FogLink {
 
 /** [FogLink] on the session [up]. [liveOn]: the CAN page records the stream, so it goes on after the test. */
 class MoFogLink(private val up: MoUp, private val liveOn: () -> Boolean) : FogLink {
+    override val board get() = up.hello.name
     override val canFrame get() = CAP in up.hello.caps
     override val can get() = up.session.can
 
@@ -75,6 +87,8 @@ class FogTest(
     /** The processor kept awake while it runs. */
     private val awake: (Boolean) -> Unit = {},
     private val say: (String) -> Unit,
+    /** The boards whose adapter's switch this put on and has not put back ([putBack]), a name a line. */
+    private val switched: File,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     enum class Way { Diag, Frame }
@@ -147,11 +161,22 @@ class FogTest(
     // ---- the UPC's test output -------------------------------------------------------------
 
     private suspend fun byDiag(l: FogLink, watch: FogWatch): End {
-        val was = JSONObject(board.call("GET", RenScanHost.OBD, null).text()).optBoolean("on")
-        val arm = board.call("POST", RenScanHost.OBD, JSONObject().put("on", true).put("arm", true).toString())
+        val mine: Boolean                    // the switch was off, or on by a test that could not put it back
+        val arm: HttpWire.Response
+        adapter.withLock {
+            val was = JSONObject(board.call("GET", RenScanHost.OBD, null).text()).optBoolean("on")
+            mine = !was || l.board in switched()
+            if (mine) keepSwitched(switched() + l.board)     // on the disk before the board is asked: it keeps the switch over its restarts
+            arm = try {
+                board.call("POST", RenScanHost.OBD, JSONObject().put("on", true).put("arm", true).toString())
+            } catch (e: IOException) {
+                HttpWire.Response(0, emptyMap(), ByteArray(0))
+            }
+        }
         var end: End? = null
         var asked = false                    // the lamps may be on: they are let go whatever comes next
         try {
+            if (arm.code == 0) return End.Link
             if (arm.code != 200) return if (arm.text().trim() == "obd_moving") End.Moving else End.Board
             bad(ask(SESSION))?.let { return it }
             asked = true
@@ -184,12 +209,63 @@ class FogTest(
                 val tec = try { if (l.canFrame) l.fog(Mo.FOG_KEEP).tecNow else null } catch (e: IOException) { null }
                 say("fog: CAN transmit errors now: ${tec ?: "not known"}")
                 // the adapter's switch as it was; the arm goes with it
-                try {
-                    board.call("POST", RenScanHost.OBD, JSONObject().put(if (was) "arm" else "on", false).toString())
+                if (mine) adapter.withLock { switchOff(l.board) }
+                else try {
+                    board.call("POST", RenScanHost.OBD, JSONObject().put("arm", false).toString())
                 } catch (e: IOException) {
-                    say("fog: the adapter's switch not put back: ${e.message}")
+                    say("fog: not disarmed: ${e.message}")
                 }
             }
+        }
+    }
+
+    // ---- the adapter's switch put back -------------------------------------------------------
+
+    private val adapter = Mutex()
+
+    /**
+     * For the app's life: a test that lost the link, or the app with it, left the adapter's switch on
+     * (the board stores it). It goes off once that board is up again ([boards]: its name at each
+     * session, null none) and no test runs.
+     */
+    suspend fun putBack(boards: Flow<String?>) =
+        combine(boards, _state.map { it.running == null }.distinctUntilChanged()) { b, idle -> b.takeIf { idle } }.collectLatest { b ->
+            var wait = BACK_MS
+            while (b != null && b in switched()) {
+                // whole once begun: a test pressed meanwhile waits for its answer
+                val done = withContext(NonCancellable) {
+                    adapter.withLock { _state.value.running != null || switchOff(b) }
+                }
+                if (done) return@collectLatest
+                delay(wait)
+                wait = minOf(wait * 2, BACK_MAX_MS)
+            }
+        }
+
+    private suspend fun switchOff(name: String): Boolean {
+        val why = try {
+            val r = board.call("POST", RenScanHost.OBD, JSONObject().put("on", false).toString())
+            if (r.code == 200) null else "${r.code} ${r.text().trim().take(40)}"
+        } catch (e: IOException) {
+            e.message ?: e.javaClass.simpleName
+        }
+        if (why == null) keepSwitched(switched() - name)
+        say("fog: the adapter's switch on $name " + if (why == null) "is off again, as before the test" else "not put back yet: $why")
+        return why == null
+    }
+
+    private fun switched(): Set<String> = try {
+        switched.readLines().filterTo(HashSet()) { it.isNotEmpty() }
+    } catch (e: IOException) {
+        emptySet()
+    }
+
+    private fun keepSwitched(names: Set<String>) {
+        try {
+            if (names.isEmpty()) switched.delete()
+            else FileOutputStream(switched).use { it.write(names.joinToString("\n").toByteArray()); it.fd.sync() }
+        } catch (e: IOException) {
+            say("fog: ${switched.name} not saved: ${e.message}")
         }
     }
 
@@ -308,6 +384,8 @@ class FogTest(
         private const val START_TRIES = 15
         private const val START_GAP_MS = 200L
         private const val STARTING = 2
+        private const val BACK_MS = 2_000L
+        private const val BACK_MAX_MS = 60_000L
 
         /** `Diag::FogTest::Why` (src/diag/FogTest.h), by number. */
         fun whyOf(why: Int): End = when (why) {

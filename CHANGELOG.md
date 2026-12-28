@@ -7,7 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 - **The board's version in the panel menu**: Service › Firmware, read-only (needs the next board image).
-- **«Тест протитуманок»** in Service: the front fogs on for 20 s on a standing car, two ways to compare: the UPC's own output test, and the board repeating the UCH's 0x60D with the fogs asked for (needs the next board image; the owner's exception to «the board only listens», form #688). Both write the frames to the log. Not yet run on the car.
+- **«Тест протитуманок»** in Service: the front fogs on for 20 s on a standing car, two ways to compare: the UPC's own output test, and the board repeating the UCH's 0x60D with the fogs asked for (needs the next board image; the owner's exception to «the board only listens», form #688). Both write the frames to the log. The OBD adapter's switch goes back as it was, after a lost link or a killed app too. Not yet run on the car.
 
 ### Fixed
 - **The indicators' raw currents (`ind_cur_l` / `ind_cur_r`) were on the wrong sides** in Companion: on the owner's car the UCH gives them crossed against DDT's names. The arrows and the indicators' faults are unchanged.

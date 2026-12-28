@@ -212,7 +212,8 @@ class AppGraph(app: Application) {
         car = { car.frames.value?.takeIf { it.source == "board" }?.values ?: emptyMap() },
         awake = { on ->
             if (on) wake.acquire(ua.megaopen.companion.diag.FogTest.AWAKE_MS) else if (wake.isHeld) wake.release()
-        }, say = boardLog::say)
+        }, say = boardLog::say, switched = java.io.File(app.filesDir, "fog-adapter"))
+        .also { f -> scope.launch { f.putBack(moUp.map { it?.hello?.takeIf { h -> !h.recovery }?.name }) } }
     private val wake by lazy {
         (app.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager)
             .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "MegaOpen:fog").apply { setReferenceCounted(false) }

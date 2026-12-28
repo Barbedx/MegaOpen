@@ -1,7 +1,10 @@
 package ua.megaopen.companion.diag
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -14,6 +17,7 @@ import org.junit.Test
 import ua.megaopen.companion.car.Sig
 import ua.megaopen.companion.link.HttpWire
 import ua.megaopen.companion.link.Mo
+import java.io.File
 import java.io.IOException
 
 /** «Тест протитуманок»: both ways' 20 s, every end, the lamps let go, the UPC's word from the car's own frames. */
@@ -24,13 +28,17 @@ class FogTestTest {
     private val posts = ArrayList<String>()
     private val car = hashMapOf(Sig.SPEED to 0.0, Sig.FOG_FRONT to 0.0, Sig.KEY_ON to 1.0, Sig.KEY_ACC to 1.0)
     private var up = true
+    /** The board's switch, over its restarts as in its NVS. */
     private var wasOn = false
+    private var offCode = 200
+    private val switched = File.createTempFile("fog", null).also { it.delete(); it.deleteOnExit() }
     private var armCode = 200
     private var oldBoardMoving = false
     private var reply: (String) -> DiagReply = { hex -> DiagReply.Ok(ObdReq.hexBytes(when (hex) {
         "10C0" -> "50C0"; "30830020" -> "708301"; "308311" -> "708302"; else -> "7E" })!!, 0x76D) }
 
     private inner class Board(val t: TestScope, override val canFrame: Boolean = true) : FogLink {
+        override val board = "MegaOpen-1"
         override val can = MutableSharedFlow<Mo.CanBatch>(extraBufferCapacity = 64)
         val ops = ArrayList<Pair<Long, Int>>()
         var startAt = -1L
@@ -67,10 +75,13 @@ class FogTestTest {
         val http = BoardCall { m, _, body ->
             if (!up) throw IOException("no link")
             if (m == "POST") posts += body!!
+            val off = body == """{"on":false}"""
+            if (m == "POST" && "\"on\"" in body!! && !(off && offCode != 200)) wasOn = !off
             if (m == "GET") HttpWire.Response(200, emptyMap(), """{"on":$wasOn}""".toByteArray())
+            else if (off) HttpWire.Response(offCode, emptyMap(), "{}".toByteArray())
             else HttpWire.Response(if ("true" in body!!) armCode else 200, emptyMap(), (if (armCode == 200) "{}" else "obd_moving").toByteArray())
         }
-        return FogTest(this, arb, http, { b.takeIf { up } }, { car }, say = { log += it }, now = clock)
+        return FogTest(this, arb, http, { b.takeIf { up } }, { car }, say = { log += it }, switched = switched, now = clock)
     }
 
     private fun rec(ms: Long, id: Long, hex: String, tx: Boolean = false) =
@@ -186,6 +197,84 @@ class FogTestTest {
         f.press(FogTest.Way.Diag); advanceUntilIdle()
         assertEquals(FogTest.End.Refused, f.state.value.result?.end)
         assertEquals("let go all the same", "308311", sent.last().second)
+    }
+
+    // ---- the adapter's switch put back ----
+
+    @Test fun theLinkLostMidTestTheSwitchGoesOffOnceTheBoardIsBack() = runTest {
+        val f = test(Board(this))
+        val boards = MutableStateFlow<String?>("MegaOpen-1")
+        backgroundScope.launch { f.putBack(boards) }
+        f.press(FogTest.Way.Diag)
+        advanceTimeBy(4_000)
+        assertTrue(wasOn)
+        up = false
+        boards.value = null
+        advanceTimeBy(60_000)
+        assertNull(f.state.value.running)
+        assertTrue("left on, and known", wasOn && switched.exists())
+        up = true
+        boards.value = "MegaOpen-2"
+        advanceTimeBy(5_000)
+        assertTrue("another board is not touched", wasOn)
+        boards.value = "MegaOpen-1"
+        advanceTimeBy(100)
+        assertFalse(wasOn)
+        assertFalse(switched.exists())
+        // put back once: the owner's own switch later is the owner's
+        wasOn = true
+        boards.value = null
+        advanceTimeBy(100)
+        boards.value = "MegaOpen-1"
+        advanceTimeBy(100_000)
+        assertTrue(wasOn)
+    }
+
+    /** The app killed in the middle: nothing of the test's end ran, only the file is left. */
+    @Test fun theAppKilledMidTestTheNextRunPutsItBack() = runTest {
+        val scopeOfTheRun = TestScope(testScheduler)
+        val f = scopeOfTheRun.run { test(Board(this)) }
+        f.press(FogTest.Way.Diag)
+        advanceTimeBy(4_000)
+        assertTrue("on the disk while the test runs", wasOn && switched.readText() == "MegaOpen-1")
+        val next = test(Board(this))
+        offCode = 500                              // the board refuses once: asked again
+        backgroundScope.launch { next.putBack(MutableStateFlow("MegaOpen-1")) }
+        advanceTimeBy(1_000)
+        assertTrue(wasOn && switched.exists())
+        offCode = 200
+        advanceTimeBy(1_500)
+        assertFalse(wasOn)
+        assertFalse(switched.exists())
+        scopeOfTheRun.cancel()
+    }
+
+    @Test fun aNewTestBeforeThePutBackStillKnowsTheSwitchWasOff() = runTest {
+        switched.writeText("MegaOpen-1")
+        wasOn = true
+        val f = test(Board(this))
+        f.press(FogTest.Way.Diag)
+        advanceUntilIdle()
+        assertFalse(wasOn)
+        assertFalse(switched.exists())
+    }
+
+    @Test fun aSwitchThatWasOnStaysOnThroughALostLink() = runTest {
+        wasOn = true
+        val f = test(Board(this))
+        val boards = MutableStateFlow<String?>("MegaOpen-1")
+        backgroundScope.launch { f.putBack(boards) }
+        f.press(FogTest.Way.Diag)
+        advanceTimeBy(4_000)
+        up = false
+        boards.value = null
+        advanceTimeBy(60_000)
+        up = true
+        boards.value = "MegaOpen-1"
+        advanceTimeBy(100_000)
+        assertTrue(wasOn)
+        assertFalse(switched.exists())
+        assertFalse(posts.any { """"on":false""" in it })
     }
 
     // ---- the board's 0x60D ----
