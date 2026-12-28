@@ -319,6 +319,7 @@ class FogTest(
             6, 7 -> End.CanError
             8 -> End.Busy
             9 -> End.AlreadyOn
+            10 -> End.KeyOff
             else -> End.Board
         }
     }

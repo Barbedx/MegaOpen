@@ -247,8 +247,7 @@ uint32_t Mcp2518Source::errorsNow() { return _live ? g_can.errorCounters() : 0; 
 
 bool Mcp2518Source::setTransmit(bool on, uint32_t nowMs, bool once)
 {
-    // The scheduler's own setTransmit(true) while one shot is on: already so.
-    if (on == _tx && (!on || !once || _once)) return true;
+    if (on == _tx && (on && once) == _once) return true;
     // Normal mode on a silent bus (the car off, or not 500k) would put error
     // frames on it: only while the bus is heard and no fault is latched.
     if (on) {

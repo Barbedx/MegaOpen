@@ -219,7 +219,7 @@ class FogTestTest {
     @Test fun theBoardsRefusalsAndEnds() = runTest {
         val b = Board(this)
         val f = test(b)
-        for ((why, end) in listOf(4 to FogTest.End.Moving, 5 to FogTest.End.Asleep, 6 to FogTest.End.CanError, 7 to FogTest.End.CanError, 9 to FogTest.End.AlreadyOn)) {
+        for ((why, end) in listOf(4 to FogTest.End.Moving, 5 to FogTest.End.Asleep, 6 to FogTest.End.CanError, 7 to FogTest.End.CanError, 9 to FogTest.End.AlreadyOn, 10 to FogTest.End.KeyOff)) {
             b.refuse = why
             f.press(FogTest.Way.Frame); advanceUntilIdle()
             assertEquals(end, f.state.value.result?.end)

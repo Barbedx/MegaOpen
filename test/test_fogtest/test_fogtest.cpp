@@ -2,6 +2,7 @@
 #include <string.h>
 #include <vector>
 #include "diag/FogTest.h"
+#include "diag/Scheduler.h"
 
 // «Тест протитуманок» (src/diag/FogTest.h): the frame made from the UCH's own,
 // when ours may go, and every end. The frames are the car's: mo-4580 boot
@@ -138,7 +139,7 @@ void test_every_field_follows_the_last_real_frame()
     Car c;
     c.begin();
     c.run(500);
-    const uint8_t next[8] = {0x18, 0x40, 0x0C, 0x10, 0x29, 0x7b, 0x00, 0x01};   // doors, an indicator, the key off, locked
+    const uint8_t next[8] = {0x18, 0x46, 0x0C, 0x10, 0x29, 0x7b, 0x00, 0x01};   // doors, an indicator, locked
     memcpy(c.uch, next, 8);
     while (g_now % 100) c.pass();
     g_sent.clear();
@@ -159,6 +160,7 @@ void test_stops()
         {W::Asleep,   [](Car& c) { c.uchOn = false; }, 301},
         {W::Link,     [](Car& c) { c.keep = false; }, 3001},
         {W::AlreadyOn, [](Car& c) { c.uch[1] |= 0x01; }, 101},
+        {W::KeyOff,   [](Car& c) { c.uch[1] &= (uint8_t)~0x06; }, 101},   // the UCH goes on
     };
     for (const Case& k : cases) {
         setUp();
@@ -197,6 +199,9 @@ void test_when_it_does_not_start()
     TEST_ASSERT_EQUAL(W::None, c.t.ready(g_now, true));
     TEST_ASSERT_EQUAL(W::Moving, c.t.ready(g_now, false));
     TEST_ASSERT_EQUAL(W::Asleep, c.t.ready(g_now + 300, true));   // the bus went quiet
+    const uint8_t off[8] = {0x00, 0x00, 0x00, 0x00, 0x28, 0x7a, 0x0f, 0x00};
+    c.t.frame(0x60D, off, 8, g_now);
+    TEST_ASSERT_EQUAL(W::KeyOff, c.t.ready(g_now, true));
     c.t.frame(0x60D, LOG_FOG, 8, g_now);
     TEST_ASSERT_EQUAL(W::AlreadyOn, c.t.ready(g_now, true));
     c.t.frame(0x60D, LOG_OFF, 8, g_now);
@@ -238,6 +243,66 @@ void test_faster_only_when_the_upc_does_not_hold()
     TEST_ASSERT_LESS_THAN(201, (int)g_sent.size());
 }
 
+void test_the_apps_word_later_than_the_pass()
+{
+    // the link task stamps its word after the car task took `now`
+    Car c;
+    c.begin();
+    c.keep = false;
+    for (int i = 0; i < 200; ++i) { c.t.keep(g_now + 1 + i % 5); c.pass(); }
+    TEST_ASSERT_TRUE(c.t.running());
+    // ... and across millis()' wrap
+    setUp();
+    g_now = 0xFFFFFC00u;
+    Car w;
+    w.begin();
+    w.keep = false;
+    for (int i = 0; i < 1200; ++i) { w.t.keep(g_now + 2); w.uchPhase = g_now % 100; w.pass(); }
+    TEST_ASSERT_TRUE(w.t.running());
+    w.t.keep(g_now);
+    for (int i = 0; i < 3002; ++i) { w.uchPhase = g_now % 100; w.pass(); }
+    TEST_ASSERT_EQUAL(W::Link, w.t.why());
+}
+
+// CarDiag::loop's order: engLoop queues, the fog test, then the scheduler sends.
+namespace
+{
+    bool g_once = false, g_txOn = false;
+    int  g_modeChanges = 0, g_engFrames = 0, g_engInOnce = 0;
+    bool engSend(uint32_t, const uint8_t*, uint8_t, void*) { ++g_engFrames; if (g_once) ++g_engInOnce; return true; }
+    bool engTx(bool on, uint32_t, void*) { g_txOn = on; ++g_modeChanges; return true; }
+}
+
+void test_the_engines_stop_frame_ends_it_before_its_first_frame()
+{
+    uint8_t room[64];
+    Scheduler sched(engSend, engTx, nullptr);
+    Port eng(0x7E0, 0x7E8, room, sizeof(room), 500);
+    sched.add(eng);
+    Car c;
+    c.begin();
+    g_once = g_txOn = true;
+    c.run(1000);
+    sched.frame(0x60D, c.uch, 8, g_now);
+    const uint8_t q[2] = {0x10, 0xC0};
+    TEST_ASSERT_TRUE(eng.start(q, 2, g_now));
+    const size_t ours = g_sent.size();
+    const bool busy = sched.busy();
+    TEST_ASSERT_TRUE(busy);
+    c.t.tick(g_now, true, false, busy);
+    TEST_ASSERT_EQUAL(W::Busy, c.t.why());
+    TEST_ASSERT_EQUAL(ours, g_sent.size());
+    TEST_ASSERT_EQUAL(0, g_engFrames);
+    g_once = false;                                          // setTransmit(true): the plain normal mode
+    sched.tick(g_now, false, false, g_txOn);
+    TEST_ASSERT_EQUAL(1, g_engFrames);
+    TEST_ASSERT_EQUAL(0, g_engInOnce);
+    TEST_ASSERT_EQUAL(0, g_modeChanges);                     // nothing restarts the controller under the read
+    for (int i = 0; i < 100; ++i) { ++g_now; c.t.tick(g_now, true, false, sched.busy()); sched.tick(g_now, false, false, g_txOn); }
+    TEST_ASSERT_EQUAL(0, g_modeChanges);
+    TEST_ASSERT_TRUE(eng.status() == Port::Status::Waiting);
+}
+
 void test_a_second_run_starts_clean()
 {
     Car c;
@@ -266,6 +331,8 @@ int main(int, char**)
     RUN_TEST(test_when_it_does_not_start);
     RUN_TEST(test_the_controller_takes_nothing);
     RUN_TEST(test_faster_only_when_the_upc_does_not_hold);
+    RUN_TEST(test_the_apps_word_later_than_the_pass);
+    RUN_TEST(test_the_engines_stop_frame_ends_it_before_its_first_frame);
     RUN_TEST(test_a_second_run_starts_clean);
     return UNITY_END();
 }

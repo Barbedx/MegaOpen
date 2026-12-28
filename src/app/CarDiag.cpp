@@ -346,18 +346,22 @@ namespace App
                 if (s_fog.running()) return;
                 bool slotBusy;
                 {
+                    // with submit(): from here on no request enters the slot
                     Lock l;
                     slotBusy = s_slot.state() != Diag::ReqSlot::State::Free;
+                    if (!slotBusy) s_fogOn.store(true);
                 }
                 W w = s_fog.ready(now, standing());
                 if (w == W::None && (slotBusy || s_sched.busy())) w = W::Busy;
                 if (w == W::None && bus.txFault()) w = W::CanError;
                 if (w == W::None && !bus.setTransmit(true, now, true)) w = W::TxRefused;
-                if (w != W::None) return fogRefuse(w);
+                if (w != W::None) {
+                    s_fogOn.store(false);
+                    return fogRefuse(w);
+                }
                 s_fogTec = s_fogRec = 0;
                 s_fogPeriod = 0;
                 s_fogSaidAt = now;
-                s_fogOn.store(true);
                 s_fogKeepAt.store(now);
                 s_fog.start(now);
                 LOGW("fog", "0x60D test ON for %u s: the UCH's frame with the position lights and the front fogs, every %u ms",
@@ -375,7 +379,10 @@ namespace App
                 const uint8_t tec = (uint8_t)(trec >> 8), rec = (uint8_t)trec;
                 if (tec > s_fogTec) s_fogTec = tec;
                 if (rec > s_fogRec) s_fogRec = rec;
-                s_fog.tick(now, standing() && s_state->get(Vehicle::SIG_SPEED) == 0, tec != 0 || bus.txFault() || !bus.transmitting());
+                // engLoop ran before this, the scheduler's sending tick comes after: a stop-frame
+                // queued in this pass ends the test before its first frame goes.
+                const bool eng = s_sched.busy();
+                s_fog.tick(now, standing() && s_state->get(Vehicle::SIG_SPEED) == 0, tec != 0 || bus.txFault() || !bus.transmitting(), eng);
                 const Diag::FogTest::Stats& st = s_fog.stats();
                 if (s_fog.running() && s_fog.period() != s_fogPeriod) {
                     if (s_fogPeriod) LOGI("fog", "the UPC does not hold the fogs: every %u ms now", (unsigned)s_fog.period());
@@ -390,8 +397,9 @@ namespace App
                 if (!s_fog.running()) {
                     s_fogOn.store(false);
                     s_sched.lease(LEASE_FOG, 0);
-                    // out of the one-shot mode; the next request brings the plain one back
-                    bus.setTransmit(false, now);
+                    // out of the one-shot mode: listen-only, or the plain normal mode for the
+                    // stop-frame that waits (its read must not meet a controller restart)
+                    if (!eng || !bus.setTransmit(true, now)) bus.setTransmit(false, now);
                     LOGW("fog", "0x60D test over: %s", Diag::FogTest::whyName(s_fog.why()));
                 } else {
                     s_sched.lease(LEASE_FOG, now + LEASE_MS);
@@ -530,11 +538,10 @@ namespace App
             // An ELM session is the adapter's alone; the app's DIAG_REQ goes on
             // to the car task, which lets its reads through with the adapter
             // off (Diag::AppServe::next, decision 9b).
-            if (s_fogOn.load()) r = Diag::Refusal::Busy;
-            else if (who == Who::Elm && !s_obdOn.load(std::memory_order_relaxed)) r = Diag::Refusal::Off;
+            if (who == Who::Elm && !s_obdOn.load(std::memory_order_relaxed)) r = Diag::Refusal::Off;
             else {
                 Lock l;
-                r = s_slot.submit(who, tx, rx, req, n, timeoutMs);
+                r = s_fogOn.load() ? Diag::Refusal::Busy : s_slot.submit(who, tx, rx, req, n, timeoutMs);
             }
             if (r != Diag::Refusal::None) {
                 portENTER_CRITICAL(&s_mux);

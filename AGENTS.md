@@ -66,8 +66,8 @@ map; this file is the "where do I look" index for a session in the car.
   **The fog test's 0x60D** (owner's exception, 2026-12-28, form #688: this one
   frame, this one test): on the app's FOG_TEST the board repeats the UCH's last
   0x60D with the position and front fog bits set, nothing else changed; 20 s
-  at most, standing only, ended by a CAN error, 300 ms without the UCH, 3 s
-  without the app (`src/diag/FogTest.*`; the link: `mo-protocol-2.0.md` §14b).
+  at most, standing and the key on, ended by a CAN error, 300 ms without the UCH,
+  3 s without the app, or the engine's stop-frame (`src/diag/FogTest.*`; the link: `mo-protocol-2.0.md` §14b).
   No other id, no other bits, no general "send a frame". For the same test the
   UPC's «fogs off» (`30 83 11` to 0x74D, `Obd::fogStop`) passes the gate always,
   unarmed and on the move.

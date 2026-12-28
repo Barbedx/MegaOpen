@@ -6,7 +6,7 @@ namespace Diag
     const char* FogTest::whyName(Why w)
     {
         static const char* const N[] = {"none", "time", "stopped", "link", "moving", "asleep",
-                                        "can_error", "tx_refused", "busy", "already_on"};
+                                        "can_error", "tx_refused", "busy", "already_on", "key_off"};
         const uint8_t i = (uint8_t)w;
         return i < sizeof(N) / sizeof(N[0]) ? N[i] : "?";
     }
@@ -47,6 +47,7 @@ namespace Diag
         if (_on) return Why::Busy;
         if (!_have || (uint32_t)(now - _at) > STALE_MS) return Why::Asleep;
         if (!standing) return Why::Moving;
+        if (keyOff()) return Why::KeyOff;
         if (_uch[1] & FOG_FRONT) return Why::AlreadyOn;
         return Why::None;
     }
@@ -83,14 +84,18 @@ namespace Diag
         return (uint32_t)(_at - _prevAt) < UCH_MS - GUARD_MS && b >= UCH_MS - GUARD_MS && b <= UCH_MS + GUARD_MS;
     }
 
-    void FogTest::tick(uint32_t now, bool standing, bool canError)
+    void FogTest::tick(uint32_t now, bool standing, bool canError, bool busy)
     {
         if (!_on) return;
         if (canError) return stop(Why::CanError);
+        if (busy) return stop(Why::Busy);
         if ((uint32_t)(now - _startAt) >= RUN_MS) return stop(Why::Time);
-        if ((uint32_t)(now - _keepAt) > KEEP_MS) return stop(Why::Link);
+        // signed: the app's word is the link task's clock and may be later than this pass's `now`
+        if ((int32_t)(now - _keepAt) > (int32_t)KEEP_MS) return stop(Why::Link);
         if (!standing) return stop(Why::Moving);
         if ((uint32_t)(now - _at) > STALE_MS) return stop(Why::Asleep);
+        // the UCH goes on for minutes after the key (up to 300 s in our logs): its frames alone do not end it
+        if (keyOff()) return stop(Why::KeyOff);
         // the driver switched them on himself: nothing more to prove
         if (_uch[1] & FOG_FRONT) return stop(Why::AlreadyOn);
 

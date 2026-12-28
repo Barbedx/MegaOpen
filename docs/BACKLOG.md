@@ -29,6 +29,12 @@ where.
   did not bring it back (it hangs on the root hub, port 9). It looks like the known halts beside a flash write (2026-12-16, #428;
   NVS is written 10 s after boot), but the board's log is unread: whether the test had a part in it is NOT known. To do: its LAST_WORDS once it
   is back, then `D:/mo-build/fog/m2.py` again. It carries the bench image; its 2.0.15 is `D:/mo-build/fog/restore-2.0.15-MOBENCH550A.bin`.
+  Read in the code since (nothing found that could stop USB or HTTP): FOG_STAT and the log go to queues that drop when full, never wait; the car
+  task (prio 4, core 0) sleeps on its notify between passes; the critical sections copy one struct; TinyUSB's task has the highest priority.
+- **2026-12-28 (#688): one shot and a lost arbitration, not proven.** The fog test's mode sends each frame once (`Mcp2518Source`, `once`). What the
+  MCP2518FD does with a frame that LOSES ARBITRATION in that mode (dropped, or left in the one-frame FIFO) was not read: Microchip's manual (DS20005678) answered 403,
+  and internal loopback has no second node. No ACK was tried twice on the bench: the test ends, the controller is restarted. On the car a wrong
+  guess here shows as `refused=` in `[fog]` and the end `tx_refused`, or fewer of ours than counted; the restart at the end clears the FIFO.
 - **2026-12-28 (#690): the UCH's `21 15` currents are crossed against DDT's names on this car.** All 18 non-zero replies (boots 2155, 2188,
   2190, 2192, 2194) beside 0x60D byte 1: right blinking (12) in bytes 2-3 («gauche»), left (6) in bytes 4-5 («droite»). Companion's
   `ind_cur_l/r` are fixed (`CarReads.uch2115`). Still by DDT's names: `web/diag` (`tools/webdiag_labels/uch.json:77`) and the bench's

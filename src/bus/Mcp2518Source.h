@@ -66,7 +66,8 @@ public:
     // (Bus::TxGate: the controller down, a latched fault, a quiet bus).
     // `once`: every frame goes out one time, never repeated by the controller
     // (the fog test, src/diag/FogTest.h: a clash with the UCH's own frame is
-    // then one error, not a row of them). It ends with setTransmit(false).
+    // then one error, not a row of them). It ends with setTransmit(false),
+    // or with setTransmit(true): the plain normal mode.
     bool setTransmit(bool on, uint32_t nowMs, bool once = false);
     bool transmitting() const { return _tx; }
     // CiTREC now (car task, an SPI read of ~20 us): REC 7:0, TEC 15:8, flags 21:16.

@@ -30,7 +30,8 @@
 // (Mcp2518Source, `once`): a clash is one error and the UCH's repeat goes
 // alone. Any transmit error ends the test.
 //
-// It ends by itself: 20 s, the car moves, no 0x60D for 300 ms, a CAN error,
+// It ends by itself: 20 s, the car moves, the key off, no 0x60D for 300 ms, a CAN
+// error, a diagnostic request that must go (the engine's stop-frame),
 // the app silent for 3 s or gone. Nothing starts it but the app's FOG_TEST.
 //
 // Pure (no Arduino): CarDiag.cpp runs it on the car task; test_fogtest.
@@ -60,6 +61,7 @@ namespace Diag
             TxRefused,   // the controller takes no frame, no normal mode
             Busy,        // a diagnostic request on the bus
             AlreadyOn,   // the driver has the fogs on: nothing to see
+            KeyOff,      // the UCH says acc and ignition off
         };
         static const char* whyName(Why w);
 
@@ -78,8 +80,9 @@ namespace Diag
         void stop(Why w);
 
         // One pass: the ends, then at most one frame. canError: the transmit
-        // error counter is not 0, or a fault is latched.
-        void tick(uint32_t nowMs, bool standing, bool canError);
+        // error counter is not 0, or a fault is latched. busy: a diagnostic request
+        // waits for the bus (the engine's stop-frame): the test gives way.
+        void tick(uint32_t nowMs, bool standing, bool canError, bool busy = false);
 
         // The frame of ours from the UCH's.
         static void compose(const uint8_t uch[8], uint8_t out[8]);
@@ -101,6 +104,8 @@ namespace Diag
 
     private:
         bool guarded(uint32_t nowMs) const;
+        // 0x60D byte 1: 0x02 acc, 0x04 ignition (SIG_KEY_ACC, SIG_KEY_ON), as CarDiag's keyOff().
+        bool keyOff() const { return (_uch[1] & 0x06) == 0; }
 
         SendFn   _send;
         void*    _ctx;

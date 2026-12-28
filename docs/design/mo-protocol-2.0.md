@@ -504,7 +504,7 @@ are the board's (`src/diag/FogTest.h`).
 | size | field |
 | --- | --- |
 | 1 | `u8 state`: 0 not running, 1 running, 2 starting |
-| 1 | `u8 why` it ended or did not start: 0 none, 1 time, 2 stopped, 3 link, 4 moving, 5 asleep (no 0x60D), 6 CAN error, 7 the controller did not go to normal mode, 8 busy (a diagnostic request), 9 the fogs are on already |
+| 1 | `u8 why` it ended or did not start: 0 none, 1 time, 2 stopped, 3 link, 4 moving, 5 asleep (no 0x60D), 6 CAN error, 7 the controller did not go to normal mode, 8 busy (a diagnostic request; also the engine's stop-frame in the middle of a test), 9 the fogs are on already, 10 the key off (0x60D: acc and ignition 0) |
 | 1 | `u8 period`: ms between our frames now |
 | 1 | `u8 tecNow`: the controller's transmit errors, read once a second with or without a test |
 | 1+1 | `u8 tec`, `u8 rec`: the largest in this test |
