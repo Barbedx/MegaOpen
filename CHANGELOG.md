@@ -9,7 +9,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **The air conditioning in the small view of the car** (the launcher's slot, the portrait overview, picture-in-picture; #697): asked for (the snowflake), the compressor switched on, the gas pressure in bar. Blue while the compressor works, a yellow frame while it is asked for and stands, «—» with no data. Companion only: board 2.0.15 gives the signals, the pressure is from the engine's `21 A0` the app reads already.
 - **The board's version in the panel menu**: Service › Firmware, read-only (needs the next board image).
 
+### Changed
+- **The street screens show the board voltage left of the picture** (`13.4V`) in place of the track's time; the time stays on the picture «media» and on «box_media_time» (needs the next board image).
+
 ### Fixed
+- **No text over the picture on the street screens**: the track's length («/2:31») was drawn into it (needs the next board image).
 - **The indicators' raw currents (`ind_cur_l` / `ind_cur_r`) were on the wrong sides** in Companion: on the owner's car the UCH gives them crossed against DDT's names. The arrows and the indicators' faults are unchanged.
 
 ## [2.1.0] - 2026-12-27

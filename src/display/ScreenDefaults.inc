@@ -25,13 +25,9 @@ R"json({
     "layers": [
      {
       "src": "scene:beat"
-     },
-     {
-      "src": "scene:pos_tail",
-      "blend": "or"
      }
     ],
-    "caption": "{media.pos}",
+    "caption": "{batt_v:5}",
     "layout": "guidance"
    },
    "options": {
@@ -72,13 +68,9 @@ R"json({
      "layers": [
       {
        "src": "scene:beat"
-      },
-      {
-       "src": "scene:pos_tail",
-       "blend": "or"
       }
      ],
-     "caption": "{media.pos}",
+     "caption": "{batt_v:5}",
      "layout": "guidance"
     },
     {
@@ -86,13 +78,9 @@ R"json({
      "layers": [
       {
        "src": "scene:tape"
-      },
-      {
-       "src": "scene:pos_tail",
-       "blend": "or"
       }
      ],
-     "caption": "{media.pos}",
+     "caption": "{batt_v:5}",
      "layout": "guidance"
     },
     {
@@ -100,13 +88,9 @@ R"json({
      "layers": [
       {
        "src": "scene:waterfall"
-      },
-      {
-       "src": "scene:pos_tail",
-       "blend": "or"
       }
      ],
-     "caption": "{media.pos}",
+     "caption": "{batt_v:5}",
      "layout": "guidance"
     },
     {
@@ -114,13 +98,9 @@ R"json({
      "layers": [
       {
        "src": "scene:pulse"
-      },
-      {
-       "src": "scene:pos_tail",
-       "blend": "or"
       }
      ],
-     "caption": "{media.pos}",
+     "caption": "{batt_v:5}",
      "layout": "guidance"
     },
     {
@@ -128,13 +108,9 @@ R"json({
      "layers": [
       {
        "src": "scene:fireworks"
-      },
-      {
-       "src": "scene:pos_tail",
-       "blend": "or"
       }
      ],
-     "caption": "{media.pos}",
+     "caption": "{batt_v:5}",
      "layout": "guidance"
     },
     {
@@ -142,13 +118,9 @@ R"json({
      "layers": [
       {
        "src": "scene:abduction"
-      },
-      {
-       "src": "scene:pos_tail",
-       "blend": "or"
       }
      ],
-     "caption": "{media.pos}",
+     "caption": "{batt_v:5}",
      "layout": "guidance"
     }
    ]
