@@ -23,12 +23,18 @@ where.
   `FogTest.FRAME_FW` in the app («потрібна прошивка 2.1.1») must be the release that brings the board's part. Where: `src/diag/FogTest.*`.
   Bench (mo-8428, a temporary image with a simulated car, the controller in internal loopback): 1999 frames in 20.0 s, 1898 of the first 1900 gaps
   10 ms, the longest 15.2 ms, UCH and UPC frames none lost; no ACK on the wire -> one frame, `can_error`; stop and 3 s of silence end it.
-  Not run on hardware: the 5 ms rate and the cable pulled mid-test (host tests only).
-- **2026-12-28 (#688, bench): mo-8428 left USB during a fog test with `/api/status` asked in a row**, ~12 s after an OTA's boot, a pipe
-  halted and cleared (`usb_link.py`) a few seconds before. Then «Device Descriptor Request Failed»; `MO-UsbHeal` and `MO-UsbHealForce`
-  did not bring it back (it hangs on the root hub, port 9). It looks like the known halts beside a flash write (2026-12-16, #428;
-  NVS is written 10 s after boot), but the board's log is unread: whether the test had a part in it is NOT known. To do: its LAST_WORDS once it
-  is back, then `D:/mo-build/fog/m2.py` again. It carries the bench image; its 2.0.15 is `D:/mo-build/fog/restore-2.0.15-MOBENCH550A.bin`.
+  With ec8b447a (review's fixes), the same way: a word every 5 ms for 20 s ends by time, not «link»; a deaf UPC -> 5 ms after 5 s (~178 frames/s);
+  D+ dropped mid-test -> over in 2.9 s; the engine's flag -> the test over, `10 C0` and `17 FF 00` out in the plain normal mode with no controller restart
+  between; the key off -> over, and no start. `/api/status` beside the test: 46 -> ~70 ms (the bench's own car task load in it).
+- **2026-12-28 (#688, bench): mo-8428 falls off USB for good, with and WITHOUT the fog test; cause open.** Twice the same end: «Device Descriptor
+  Request Failed», `MO-UsbHeal` and `MO-UsbHealForce` no help. (1) boot 1292, the test and `/api/status` in a row; after the replug the boot was
+  1293, `poweron`: no panic, no watchdog restart; the coredump in flash is an old image's (`7995ac58`, benchsim's TWAI). (2) `D:/mo-build/fog/hang.py`:
+  2 repeats with the test ok, the control (no FOG_TEST, only `/api/status`): 1 ok, 1 lost, 0.9 s after the link opened.
+  Common to both: Windows halted the IN pipe and `usb_link.py` cleared it (`clear_halt`) seconds before; other runs met one halt and lived.
+  The branch's USB code is 2.0.15's (`UsbPipe.cpp`: a comment). So the test is not needed for it; board or Windows is NOT known: the bench image's rescue
+  watched `tud_mounted()` only and did not bring the board back. Next: `D:/mo-build/fog/bench-hang-nvs.bin` (20-40 s without the host: the USB registers into
+  NVS, a restart), `hang.py` again; then the same with 2.0.15 and with a tool that does not clear. 2.0.15 for this board:
+  `D:/mo-build/fog/restore-2.0.15-MOBENCH550A.bin`.
   Read in the code since (nothing found that could stop USB or HTTP): FOG_STAT and the log go to queues that drop when full, never wait; the car
   task (prio 4, core 0) sleeps on its notify between passes; the critical sections copy one struct; TinyUSB's task has the highest priority.
 - **2026-12-28 (#688): one shot and a lost arbitration, not proven.** The fog test's mode sends each frame once (`Mcp2518Source`, `once`). What the
