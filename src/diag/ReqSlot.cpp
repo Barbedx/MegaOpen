@@ -147,7 +147,7 @@ namespace Diag
     {
         if (_running || !s.take(j)) return Step::None;
         Refusal r = Refusal::None;
-        if (keyOff) {
+        if (keyOff && !Obd::fogStop(j.tx, j.req, j.n)) {
             r = Refusal::KeyOff;
         } else if (!on && !(j.who == ReqSlot::Who::Link && Obd::appRead(j.tx, j.req, j.n))) {
             r = Refusal::Off;

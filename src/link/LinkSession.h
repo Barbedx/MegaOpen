@@ -224,6 +224,7 @@ namespace Link
         // SIG_SET, LEDS, and the KNOB frames out (§13, §14).
         void sigSet(const Frame& f);
         void ledsFrame(const Frame& f);
+        void fogTest(const Frame& f);
         bool knobOne();
         bool elmOne();
         void elmFrame(const Frame& f);

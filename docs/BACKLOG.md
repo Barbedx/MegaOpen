@@ -17,6 +17,18 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-28 (#688): the fog test has never met a real UCH or UPC.** What the car has to tell: whether the UPC lights the fogs at our
+  0x60D (0x625 byte 1 0x08, and by eye: 0x625 comes only every 100 ms, a shorter blink is not in it), at 10 ms or only at 5 ms, and
+  whether `tec` stays 0 beside the UCH's own 0x60D. The bench's car emulator was off the network, so no second node either.
+  `FogTest.FRAME_FW` in the app («потрібна прошивка 2.1.1») must be the release that brings the board's part. Where: `src/diag/FogTest.*`.
+  Bench (mo-8428, a temporary image with a simulated car, the controller in internal loopback): 1999 frames in 20.0 s, 1898 of the first 1900 gaps
+  10 ms, the longest 15.2 ms, UCH and UPC frames none lost; no ACK on the wire -> one frame, `can_error`; stop and 3 s of silence end it.
+  Not run on hardware: the 5 ms rate and the cable pulled mid-test (host tests only).
+- **2026-12-28 (#688, bench): mo-8428 left USB during a fog test with `/api/status` asked in a row**, ~12 s after an OTA's boot, a pipe
+  halted and cleared (`usb_link.py`) a few seconds before. Then «Device Descriptor Request Failed»; `MO-UsbHeal` and `MO-UsbHealForce`
+  did not bring it back (it hangs on the root hub, port 9). It looks like the known halts beside a flash write (2026-12-16, #428;
+  NVS is written 10 s after boot), but the board's log is unread: whether the test had a part in it is NOT known. To do: its LAST_WORDS once it
+  is back, then `D:/mo-build/fog/m2.py` again. It carries the bench image; its 2.0.15 is `D:/mo-build/fog/restore-2.0.15-MOBENCH550A.bin`.
 - **2026-12-28 (#690): the UCH's `21 15` currents are crossed against DDT's names on this car.** All 18 non-zero replies (boots 2155, 2188,
   2190, 2192, 2194) beside 0x60D byte 1: right blinking (12) in bytes 2-3 («gauche»), left (6) in bytes 4-5 («droite»). Companion's
   `ind_cur_l/r` are fixed (`CarReads.uch2115`). Still by DDT's names: `web/diag` (`tools/webdiag_labels/uch.json:77`) and the bench's

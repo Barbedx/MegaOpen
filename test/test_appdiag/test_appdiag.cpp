@@ -173,6 +173,20 @@ void test_submit_checks_length_timeout_and_the_pair()
 
 // ---- the firewall at the send -----------------------------------------------------------
 
+// The fogs' stop passes with the adapter off, not armed, moving and the key off; a read does not with the key off.
+void test_the_fogs_stop_passes_every_gate()
+{
+    Board b;
+    b.alive(0);
+    b.on = b.armed = b.standing = false;
+    b.keyOff = true;
+    TEST_ASSERT_EQUAL(Refusal::None, b.submit({0x30, 0x83, 0x11}, 0x74D));
+    b.loop(1);
+    TEST_ASSERT_EQUAL(1, (int)g_sent.size());
+    TEST_ASSERT_EQUAL_HEX32(0x74D, g_sent[0].id);
+    TEST_ASSERT_EQUAL_HEX8(0x11, g_sent[0].d[3]);
+}
+
 void test_firewall_refusals_send_nothing()
 {
     struct Case { std::vector<uint8_t> req; uint32_t tx; bool on, armed, standing; Refusal want; Who who = Who::Link; };
@@ -449,6 +463,7 @@ int main(int, char**)
     RUN_TEST(test_a_submitter_that_goes_drops_its_request_and_its_result);
     RUN_TEST(test_submit_checks_length_timeout_and_the_pair);
     RUN_TEST(test_firewall_refusals_send_nothing);
+    RUN_TEST(test_the_fogs_stop_passes_every_gate);
     RUN_TEST(test_the_apps_reads_go_with_the_adapter_off);
     RUN_TEST(test_the_bus_gates_refuse_quiet_and_tx);
     RUN_TEST(test_negative_timeout_and_functional_replies);

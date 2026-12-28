@@ -41,8 +41,10 @@ namespace App
             Diag::Port      s_app;                   // the app's: first
             uint8_t         s_engRoom[Diag::REPLY_MAX];
             Diag::Port      s_eng(Diag::ENG_REQ, Diag::ENG_RESP, s_engRoom, sizeof(s_engRoom), Diag::REPLY_TIMEOUT_MS);
-            enum : uint8_t { LEASE_APP = 0, LEASE_ENG };
+            enum : uint8_t { LEASE_APP = 0, LEASE_ENG, LEASE_FOG };
             constexpr uint32_t LEASE_MS = 200;       // renewed every loop while it holds
+
+            Diag::FogTest   s_fog(sendFrame, nullptr);   // 0x60D, the owner's one exception (form #688)
 
             Vehicle::State* s_state = nullptr;
             const Vehicle::Origin ENG_ORIGIN = Vehicle::Origin::diag(Diag::ENG_REQ);
@@ -62,10 +64,19 @@ namespace App
             Diag::AppServe    s_serve;               // the car task's
             std::atomic<uint32_t> s_obdLastMs{0}, s_obdLastTx{0};
 
+            // ---- the fog test: the link task asks, the car task runs ----
+            enum : uint8_t { FOG_NONE = 0, FOG_START, FOG_STOP };
+            std::atomic<uint8_t>  s_fogAsk{FOG_NONE}, s_fogStopWhy{0};
+            std::atomic<uint32_t> s_fogKeepAt{0};
+            std::atomic<bool>     s_fogOn{false};
+            uint8_t  s_fogPeriod = 0, s_fogTec = 0, s_fogRec = 0;
+            uint32_t s_fogSaidAt = 0;
+
             // ---- the views, under s_mux ----
             portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
             ObdView      s_ov;
             StopView     s_sv;
+            FogView      s_fv;
             uint8_t      s_stopBuf[Diag::REPLY_MAX];
 
             // ---- the stop-frame (the car task's) ----
@@ -306,6 +317,88 @@ namespace App
                 stopPublish("waiting");
             }
 
+            // ---- the fog test (src/diag/FogTest.h) ----
+            void fogPublish(uint32_t now)
+            {
+                portENTER_CRITICAL(&s_mux);
+                s_fv.state = s_fog.running() ? 1 : 0;
+                s_fv.why = s_fog.why();
+                s_fv.period = s_fog.period();
+                s_fv.tec = s_fogTec;
+                s_fv.rec = s_fogRec;
+                s_fv.leftMs = (uint16_t)s_fog.leftMs(now);
+                s_fv.st = s_fog.stats();
+                portEXIT_CRITICAL(&s_mux);
+            }
+
+            void fogRefuse(Diag::FogTest::Why why)
+            {
+                LOGW("fog", "0x60D test not started: %s", Diag::FogTest::whyName(why));
+                portENTER_CRITICAL(&s_mux);
+                s_fv = FogView();
+                s_fv.why = why;
+                portEXIT_CRITICAL(&s_mux);
+            }
+
+            void fogBegin(uint32_t now, ::Mcp2518Source& bus)
+            {
+                using W = Diag::FogTest::Why;
+                if (s_fog.running()) return;
+                bool slotBusy;
+                {
+                    Lock l;
+                    slotBusy = s_slot.state() != Diag::ReqSlot::State::Free;
+                }
+                W w = s_fog.ready(now, standing());
+                if (w == W::None && (slotBusy || s_sched.busy())) w = W::Busy;
+                if (w == W::None && bus.txFault()) w = W::CanError;
+                if (w == W::None && !bus.setTransmit(true, now, true)) w = W::TxRefused;
+                if (w != W::None) return fogRefuse(w);
+                s_fogTec = s_fogRec = 0;
+                s_fogPeriod = 0;
+                s_fogSaidAt = now;
+                s_fogOn.store(true);
+                s_fogKeepAt.store(now);
+                s_fog.start(now);
+                LOGW("fog", "0x60D test ON for %u s: the UCH's frame with the position lights and the front fogs, every %u ms",
+                     (unsigned)(Diag::FogTest::RUN_MS / 1000), (unsigned)s_fog.period());
+            }
+
+            void fogLoop(uint32_t now, ::Mcp2518Source& bus)
+            {
+                const uint8_t ask = s_fogAsk.exchange(FOG_NONE);
+                if (ask == FOG_START) fogBegin(now, bus);
+                if (!s_fog.running()) return;
+                if (ask == FOG_STOP) s_fog.stop((Diag::FogTest::Why)s_fogStopWhy.load());
+                s_fog.keep(s_fogKeepAt.load());
+                const uint32_t trec = bus.errorsNow();
+                const uint8_t tec = (uint8_t)(trec >> 8), rec = (uint8_t)trec;
+                if (tec > s_fogTec) s_fogTec = tec;
+                if (rec > s_fogRec) s_fogRec = rec;
+                s_fog.tick(now, standing() && s_state->get(Vehicle::SIG_SPEED) == 0, tec != 0 || bus.txFault() || !bus.transmitting());
+                const Diag::FogTest::Stats& st = s_fog.stats();
+                if (s_fog.running() && s_fog.period() != s_fogPeriod) {
+                    if (s_fogPeriod) LOGI("fog", "the UPC does not hold the fogs: every %u ms now", (unsigned)s_fog.period());
+                    s_fogPeriod = s_fog.period();
+                }
+                if (!s_fog.running() || (uint32_t)(now - s_fogSaidAt) >= 1000) {
+                    s_fogSaidAt = now;
+                    LOGI("fog", "ours=%lu refused=%lu, UCH 60D=%u, UPC 625=%u with fogs=%u changes=%u, tec=%u rec=%u",
+                         (unsigned long)st.sent, (unsigned long)st.refused, (unsigned)st.uch, (unsigned)st.upc,
+                         (unsigned)st.upcOn, (unsigned)st.changes, (unsigned)s_fogTec, (unsigned)s_fogRec);
+                }
+                if (!s_fog.running()) {
+                    s_fogOn.store(false);
+                    s_sched.lease(LEASE_FOG, 0);
+                    // out of the one-shot mode; the next request brings the plain one back
+                    bus.setTransmit(false, now);
+                    LOGW("fog", "0x60D test over: %s", Diag::FogTest::whyName(s_fog.why()));
+                } else {
+                    s_sched.lease(LEASE_FOG, now + LEASE_MS);
+                }
+                fogPublish(now);
+            }
+
             void load()
             {
                 Preferences p;
@@ -353,6 +446,7 @@ namespace App
             s_anyFrame = true;
             if (f.extended) return;
             s_sched.frame(f.id, f.data, f.len, nowMs);
+            s_fog.frame(f.id, f.data, f.len, nowMs);
             const Diag::Eng::Trigger::Change c = s_trig.frame(f.id, f.data, f.len, nowMs);
             if (c.first)
                 LOGI("diag", "engine at the first frame: %s (0x551 b5=%02X), b3=%02X", runName(c.to), f.data[5], f.data[3]);
@@ -392,6 +486,7 @@ namespace App
             s_sched.tick(now, false, bus.txFault(), bus.transmitting());
             appLoop(now);
             engLoop(now, bus);
+            fogLoop(now, bus);
             s_sched.lease(LEASE_ENG, s_eWaiting ? now + LEASE_MS : 0);
             s_sched.tick(now, false, bus.txFault(), bus.transmitting());
         }
@@ -435,7 +530,8 @@ namespace App
             // An ELM session is the adapter's alone; the app's DIAG_REQ goes on
             // to the car task, which lets its reads through with the adapter
             // off (Diag::AppServe::next, decision 9b).
-            if (who == Who::Elm && !s_obdOn.load(std::memory_order_relaxed)) r = Diag::Refusal::Off;
+            if (s_fogOn.load()) r = Diag::Refusal::Busy;
+            else if (who == Who::Elm && !s_obdOn.load(std::memory_order_relaxed)) r = Diag::Refusal::Off;
             else {
                 Lock l;
                 r = s_slot.submit(who, tx, rx, req, n, timeoutMs);
@@ -461,6 +557,34 @@ namespace App
         {
             Lock l;
             s_slot.release(who);
+        }
+
+        void fogStart()
+        {
+            portENTER_CRITICAL(&s_mux);
+            if (!s_fogOn.load()) { s_fv = FogView(); s_fv.state = 2; }
+            portEXIT_CRITICAL(&s_mux);
+            s_fogKeepAt.store(millis());
+            s_fogAsk.store(FOG_START);
+        }
+        void fogKeep() { s_fogKeepAt.store(millis()); }
+        void fogStop(Diag::FogTest::Why why)
+        {
+            s_fogStopWhy.store((uint8_t)why);
+            // also takes back a start the car task has not seen yet
+            const uint8_t was = s_fogAsk.exchange(FOG_STOP);
+            if (was != FOG_START || s_fogOn.load()) return;
+            portENTER_CRITICAL(&s_mux);
+            s_fv = FogView();
+            s_fv.why = why;
+            portEXIT_CRITICAL(&s_mux);
+        }
+        void fogView(FogView& out)
+        {
+            portENTER_CRITICAL(&s_mux);
+            out = s_fv;
+            portEXIT_CRITICAL(&s_mux);
+            out.tecNow = (uint8_t)(::Mcp2518Source::instance().status().read().trec >> 8);
         }
 
         uint16_t battX100()

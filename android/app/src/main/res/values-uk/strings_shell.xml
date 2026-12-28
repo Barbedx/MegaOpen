@@ -24,6 +24,7 @@
     <string name="page_background">Фонове читання</string>
     <string name="page_diagnostics">Діагностика</string>
     <string name="page_test_alerts">Тест попереджень</string>
+    <string name="page_fog_test">Тест протитуманок</string>
     <string name="page_manual">Машинка вручну</string>
     <string name="page_snapshot">Знімок налаштувань</string>
 

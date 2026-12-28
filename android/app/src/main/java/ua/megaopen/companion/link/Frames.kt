@@ -58,6 +58,8 @@ object Frames {
     const val SIG_SET = 0x74
     const val KNOB = 0xF5
     const val LEDS = 0x76
+    const val FOG_TEST = 0x77
+    const val FOG_STAT = 0xF7
 
     /** The protocol this app speaks (src/link/LinkSession.h PROTO); a main image saying another is closed. */
     const val PROTO = 3

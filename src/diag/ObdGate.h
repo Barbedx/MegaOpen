@@ -62,6 +62,11 @@ namespace Diag
             Moving,   // the modify tier, armed, but the car is not standing
         };
         Verdict check(uint32_t tx, const uint8_t* req, uint16_t n, bool armed, bool standing);
+        // `30 83 11` to the UPC (0x74D): the front fogs' test output let go (DDT
+        // UPC_84_(v4.1), «Output Control», 0x83 «Fog Lamps», 0x11 «Stop»). It only
+        // ends what `30 83 00 TT` began, so it goes always: not armed, moving, the
+        // adapter off, the key off (owner, 2026-12-28, form #688).
+        bool fogStop(uint32_t tx, const uint8_t* req, uint16_t n);
         // The app's DIAG_REQ that goes with the adapter switched off: the
         // read tier, to a physical pair of the table (not 0x7DF).
         bool appRead(uint32_t tx, const uint8_t* req, uint16_t n);

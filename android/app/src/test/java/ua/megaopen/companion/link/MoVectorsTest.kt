@@ -94,9 +94,14 @@ class MoVectorsTest {
         same("leds_blink", Frames.LEDS, 19, Mo.leds(Mo.LEDS_RIGHT, Mo.LED_BLINK, 4000, 0xFF8000))
         same("leds_per_led", Frames.LEDS, 20, Mo.leds(Mo.LEDS_LEFT, Mo.LED_PER_LED, 1000, 0x010203, 0x040506))
         same("leds_hand_back", Frames.LEDS, 21, Mo.leds(Mo.LEDS_RIGHT or Mo.LEDS_LEFT, Mo.LED_HAND_BACK, 0))
+        same("fog_start", Frames.FOG_TEST, 22, byteArrayOf(Mo.FOG_START.toByte()))
     }
 
     // ---- board -> app ------------------------------------------------------------------------
+
+    @Test fun appReadsTheFogTest() {
+        assertEquals(Mo.FogStat(Mo.FOG_RUNNING, 0, 10, 0, 0, 3, 12345, 765, 77, 76, 75, 1), Mo.fogStat(frame("fog_stat", Frames.FOG_STAT, 22)))
+    }
 
     @Test fun appReadsResults() {
         assertEquals(Mo.Result(Frames.REBOOT, Mo.OK, 0), Mo.result(frame("result_reboot_ok", Frames.RESULT, 1)))

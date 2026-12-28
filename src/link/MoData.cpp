@@ -146,6 +146,22 @@ namespace Link
         put32(out + 4, seg);
         put32(out + 8, offset);
     }
+    void fogStatPayload(const FogStat& s, uint8_t out[FOG_STAT_LEN])
+    {
+        out[0] = s.state;
+        out[1] = s.why;
+        out[2] = s.period;
+        out[3] = s.tecNow;
+        out[4] = s.tec;
+        out[5] = s.rec;
+        put16(out + 6, s.leftMs);
+        put32(out + 8, s.sent);
+        put16(out + 12, s.uch);
+        put16(out + 14, s.upc);
+        put16(out + 16, s.upcOn);
+        put16(out + 18, s.changes);
+    }
+
     bool parseDiagReq(const uint8_t* p, size_t n, DiagReq& out)
     {
         if (n < DIAG_REQ_HEAD) return false;

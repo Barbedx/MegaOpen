@@ -505,6 +505,22 @@ void test_pin_pending_then_a_long_reply()
     TEST_ASSERT_EQUAL_UINT16(9, t.replyLen());
 }
 
+// The front fogs' test output let go: it goes whatever the state (owner, form #688),
+// and nothing next to it does.
+void test_the_fogs_stop_always_goes()
+{
+    const uint8_t stop[] = {0x30, 0x83, 0x11};
+    TEST_ASSERT_EQUAL(Verdict::Ok, check(0x74D, stop, 3, false, false));
+    TEST_ASSERT_TRUE(appRead(0x74D, stop, 3));
+    const uint8_t on[] = {0x30, 0x83, 0x00, 0x20}, dipped[] = {0x30, 0x81, 0x11}, longer[] = {0x30, 0x83, 0x11, 0x00};
+    TEST_ASSERT_EQUAL(Verdict::Arm, check(0x74D, on, 4, false, true));
+    TEST_ASSERT_EQUAL(Verdict::Moving, check(0x74D, on, 4, true, false));
+    TEST_ASSERT_EQUAL(Verdict::Arm, check(0x74D, dipped, 3, false, true));
+    TEST_ASSERT_EQUAL(Verdict::Arm, check(0x74D, longer, 4, false, true));
+    TEST_ASSERT_EQUAL(Verdict::Arm, check(0x745, stop, 3, false, true));
+    TEST_ASSERT_FALSE(appRead(0x74D, on, 4));
+}
+
 void test_pin_one_request_at_a_time()
 {
     Transfer t(fakeSend, nullptr, g_buf, sizeof(g_buf));
@@ -548,5 +564,6 @@ int main(int, char**)
     RUN_TEST(test_pin_functional_locks_on_the_first_responder_whichever);
     RUN_TEST(test_pin_pending_then_a_long_reply);
     RUN_TEST(test_pin_one_request_at_a_time);
+    RUN_TEST(test_the_fogs_stop_always_goes);
     return UNITY_END();
 }
