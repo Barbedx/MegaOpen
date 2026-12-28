@@ -32,10 +32,13 @@ where.
   2 repeats with the test ok, the control (no FOG_TEST, only `/api/status`): 1 ok, 1 lost, 0.9 s after the link opened.
   `MO-UsbHealForceCtl` (once, 21:48, the owner's OK, form #692) did not bring it back either: hub and controller answered rc=3010 (Windows wants a reboot).
   Common to both: Windows halted the IN pipe and `usb_link.py` cleared it (`clear_halt`) seconds before; other runs met one halt and lived.
-  The branch's USB code is 2.0.15's (`UsbPipe.cpp`: a comment). So the test is not needed for it; board or Windows is NOT known: the bench image's rescue
-  watched `tud_mounted()` only and did not bring the board back. Next: `D:/mo-build/fog/bench-hang-nvs.bin` (20-40 s without the host: the USB registers into
-  NVS, a restart), `hang.py` again; then the same with 2.0.15 and with a tool that does not clear. 2.0.15 for this board:
-  `D:/mo-build/fog/restore-2.0.15-MOBENCH550A.bin`.
+  The branch's USB code is 2.0.15's (`UsbPipe.cpp`: a comment). **(3) Clean 2.0.15 (eb9de312, another USB serial), no test, the halted pipe NOT cleared**
+  (`hang2.py noclear`: the tool closes the link and opens it again): 1 repeat ok (boot 1303), the second lost (boot 1304, 1.1 s after the link
+  opened, ~40 `/api/status` in). So it is older than the fog test, and `clear_halt` is not needed for it; a halted pipe came before all three.
+  Still open: the board's USB or the PC's (one PC, one root hub port, no other host tried). After (2) the boot went 1299 -> 1301: one more
+  start than the replug explains, maybe the bench rescue's restart, which then did not help; not proven.
+  Next: the same scenario on another host (Android); `D:/mo-build/fog/bench-hang-nvs.bin` keeps the USB registers in NVS. The main image has no
+  watch for a deaf link (the recovery has: `RecoveryLink.cpp`, `s_deaf`). mo-8428 carries 2.0.15 with the serial MOBENCH550A.
   Read in the code since (nothing found that could stop USB or HTTP): FOG_STAT and the log go to queues that drop when full, never wait; the car
   task (prio 4, core 0) sleeps on its notify between passes; the critical sections copy one struct; TinyUSB's task has the highest priority.
 - **2026-12-28 (#688): one shot and a lost arbitration, not proven.** The fog test's mode sends each frame once (`Mcp2518Source`, `once`). What the
