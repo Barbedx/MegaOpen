@@ -117,6 +117,10 @@ class Session:
             if text is None:
                 code, body = 200, ({"ok": True} if method == "POST" else
                                    {"on": True, "armed": left > 0, "armLeftS": left, "standing": not self.args.moving, "state": "idle"})
+        elif path.startswith("/api/live") and self.args.live:
+            # --live: the signals asked for that it names
+            have = dict(x.split("=", 1) for x in self.args.live.split(","))
+            code, body = 200, {"t": 1, "v": {n: [float(have[n]), 10] for n in path.split("names=", 1)[-1].split(",") if n in have}}
         elif path.startswith("/api/status"):
             code, body = 200, {"fw": "2.0.0-fake", "boots": self.boot, "uptimeMs": int((time.time() - self.t0) * 1000),
                                "heap": 100000, "name": self.args.name, "fake": True}
@@ -139,6 +143,8 @@ class Session:
                 reply = bytes.fromhex(self.args.codes)
             elif req[:1] == b"\x10":
                 reply = bytes([0x50]) + req[1:2]
+            elif req == b"\x21\xA0" and self.args.a0:
+                reply = bytes.fromhex(self.args.a0)
             elif req == b"\x21\x80":
                 reply = bytearray(b"\x61\x80" + bytes(22))
                 reply[7], reply[17], reply[18] = {"10016": (0x44, 0xA7, 0), "10250": (0x50, 0xC1, 0)}.get(
@@ -317,6 +323,8 @@ def main():
     ap.add_argument("--engine", default="10088", choices=["10088", "10016", "10250"], help="pyren's block at 0x7E0 (the scenarios: 10016 the OBD tests, 10250 the injectors and the repairs)")
     ap.add_argument("--test-refuse", default="", help="the engine's reply to an actuator test (30 xx), hex (7F3022: conditions not met)")
     ap.add_argument("--codes", default="5702023520030060", help="the engine's reply to 17 FF 00, hex (570125024E: 2502 stored)")
+    ap.add_argument("--live", default="", help="what /api/live answers: speed=50,ac_request=1,... (none: 404)")
+    ap.add_argument("--a0", default="", help="the engine's reply to 21 A0, hex")
     args = ap.parse_args()
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

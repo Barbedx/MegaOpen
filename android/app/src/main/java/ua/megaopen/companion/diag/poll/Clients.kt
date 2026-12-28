@@ -445,7 +445,29 @@ class EngineWatchClient(
 
     override val signals = listOf("eng_batt", "boost")
 
+    /** The last three pressures of `21 A0` with the last one's time, and their median with it. The board has no signal for it: the app's own frame takes it. */
+    private val acLast = ArrayDeque<Double>()
+    private var acLastAt = 0L
+    @Volatile private var ac: Pair<Double, Long>? = null
+
+    /** The A/C gas pressure, bar; null with no read for [AC_HOLD_MS] and until three reads after that. Any thread. */
+    fun acPressure(now: Long): Double? = ac?.takeIf { now - it.second <= AC_HOLD_MS }?.first
+
+    /**
+     * The median of three: a reply with two answers' frames mixed gives a stray 0 or 45 bar (13 of
+     * 113 thousand replies in the car's logs of December 2026), never twice running. With fewer than three (the start, a pause) there is no value yet: one could be the stray.
+     */
+    private fun acRead(q: Ddt.Request, reply: ByteArray, now: Long) {
+        val p = acPressure(q, reply) ?: return
+        if (now - acLastAt > AC_HOLD_MS) acLast.clear()
+        acLastAt = now
+        acLast.addLast(p)
+        if (acLast.size > 3) acLast.removeFirst()
+        ac = if (acLast.size == 3) acLast.sorted()[1] to now else null
+    }
+
     override fun reset(now: Long) {
+        acLast.clear(); ac = null
         nextAt = now; outstanding = false; out = null
         sesOut = null; ses.reset(); records.forEach { it.reset(now) }
         misfire.linkReset(); cycle.clear(); cycles = 0; hotUntil = 0; notes.reset(); misfireDue = false; restDue = false; misfireWait = 0; restWait = 0; cycleAt = 0
@@ -567,7 +589,10 @@ class EngineWatchClient(
             val b = (r as? DiagReply.Ok)?.bytes ?: return
             ok(now)
             if (b.size >= 2) order().firstOrNull { it.bytes.equals("21%02X".format(b[1].toInt() and 0xFF), ignoreCase = true) }
-                ?.let { q -> for (v in DdtDecode.decode(b, q)) live[v.item.name] = v }
+                ?.let { q ->
+                    for (v in DdtDecode.decode(b, q)) live[v.item.name] = v
+                    if (q.bytes.equals("21A0", ignoreCase = true)) acRead(q, b, now)
+                }
             return
         }
         val q = out ?: return
@@ -592,6 +617,7 @@ class EngineWatchClient(
                 if (q.bytes.equals("21A0", ignoreCase = true)) {
                     battery(q, b)?.let { sig.put("eng_batt", it) }
                     boost(q, b)?.let { sig.put("boost", it) }
+                    acRead(q, b, now)
                 }
             }
             // "not in this session": the session is opened again (EngineSession counts it), the read stays
@@ -625,6 +651,9 @@ class EngineWatchClient(
         const val MISFIRE_HOT_MS = 60_000L
         const val BOOST = "pression de suralimentation"
         const val ALTITUDE = "depression altimetrique"
+        const val AC_PRESSURE = "pression climatisation"
+        /** How long the last A/C pressure stands with no new read: as the frame's own (CarFeed.HOLD_MS). */
+        const val AC_HOLD_MS = 10_000L
         /** The atmosphere at sea level the S3000 counts «Dépression altimétrique» from, mbar (Car Scanner's PR035: 1047 - 3.7 F). */
         const val SEA_MBAR = 1047.0
 
@@ -639,7 +668,12 @@ class EngineWatchClient(
             return Math.round((p - (SEA_MBAR - d)) / 10.0).toInt()
         }
 
-        private fun mbar(q: Ddt.Request, reply: ByteArray, name: String): Double? {
+        private fun mbar(q: Ddt.Request, reply: ByteArray, name: String): Double? = number(q, reply, name)
+
+        /** «Pression climatisation» of a `61 A0` reply (DDT S3000_A791_Can_1_X84: byte 21, 0.2 bar), or null. DDT does not say absolute or gauge. */
+        fun acPressure(q: Ddt.Request, reply: ByteArray): Double? = number(q, reply, AC_PRESSURE)
+
+        private fun number(q: Ddt.Request, reply: ByteArray, name: String): Double? {
             val item = q.items.firstOrNull { fold(it.name) == name } ?: return null
             val raw = DdtDecode.raw(reply, item) ?: return null
             return DdtDecode.number(raw, item.data)

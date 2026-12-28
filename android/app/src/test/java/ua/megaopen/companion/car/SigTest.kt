@@ -15,7 +15,7 @@ class SigTest {
 
     @Test fun everyNameTheFeedAsksIsTheBoards() {
         assertTrue(board.size > 100)                     // the table was read
-        val missing = Sig.FEED.filter { it !in board && it !in Sig.NOT_BOARD }
+        val missing = (Sig.FEED + Sig.FEED_AC).filter { it !in board && it !in Sig.NOT_BOARD }
         assertEquals("names the board does not have (light_dipped once)", emptyList<String>(), missing)
         for (n in Sig.NOT_BOARD) assertTrue("$n is the board's now: take it out of NOT_BOARD", n !in board)
     }

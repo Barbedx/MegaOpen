@@ -80,7 +80,8 @@ class AppGraph(app: Application) {
      */
     val demo = MutableStateFlow(false)
     /** The car, one stream for the app: run by the service, read by the scenes, the blocks and the door window. */
-    val car = CarFeed(connection.board, { settings.values.value.car.demo || demo.value }, boardLog::say)
+    val car = CarFeed(connection.board, { settings.values.value.car.demo || demo.value }, boardLog::say,
+        own = { poller.acPressure()?.let { mapOf(ua.megaopen.companion.car.Sig.AC_PRESS to it) } ?: emptyMap() })
     /** The last 15 s of every measure (car/Measures), for the graphs: the service adds a sample every 100 ms. */
     val history = CarHistory()
     /** The app's own tyre check (itpms/), run by the service, shown by the tyres block. */

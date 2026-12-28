@@ -92,6 +92,8 @@ class Poller(
         override fun save(text: String) { runCatching { f.parentFile?.mkdirs(); f.writeText(text) } }
     })
     val engine = EngineWatchClient(engineSession, misfire, engineReads)
+    /** The A/C gas pressure now, bar ([EngineWatchClient.acPressure]). Any thread. */
+    fun acPressure(): Double? = engine.acPressure(clock())
     val watch = DdtWatchClient(watchRows)
     /** The engine's codes, first in the queue: a 150 ms engine watch never starves them. */
     val engineCodes = block(Blocks.ENGINE)

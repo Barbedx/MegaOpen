@@ -320,6 +320,32 @@ class PollClientsTest {
         assertEquals(60, sig["boost"])
     }
 
+    /** The A/C pressure: byte 21 x 0.2 bar of the same reply (0x1C = 5.6), the app's alone: the board is never sent it. */
+    @Test fun theAcPressureFrom21A0() {
+        val a0 = DdtAsset.req(engine, "21A0")
+        val idle = DdtAsset.bytes("61A0B3BE650D7A0D02EB02F00000003C705F00031C0000000000")
+        fun with(raw: Int) = idle.copyOf().also { it[20] = raw.toByte() }
+        assertEquals(5.6, EngineWatchClient.acPressure(a0, idle)!!, 1e-9)
+        assertNull(EngineWatchClient.acPressure(a0, idle.copyOf(20)))                    // a short reply: no byte 21
+        val c = EngineWatchClient { listOf(a0) }.also { it.configure(true, 1000L, 0, sink) }
+        assertNull(c.acPressure(0))
+        fun read(at: Long, raw: Int): Double? { assertEquals("21A0", step(c, at) { DiagReply.Ok(with(raw), 0x7E8) }?.hex); return c.acPressure(at) }
+        assertNull("the first read may be a stray", read(0, 225))
+        assertNull(read(1100, 17))
+        assertEquals(3.4, read(2200, 17)!!, 1e-9)                                        // three: the stray is out
+        assertEquals(3.4, read(3300, 0)!!, 1e-9)                                         // nor does a later one show
+        assertEquals(3.4, read(4400, 27)!!, 1e-9)
+        assertEquals(5.4, read(5500, 27)!!, 1e-9)                                        // the compressor on: it follows
+        assertTrue("ac_press" !in sig)
+        assertEquals(5.4, c.acPressure(15_400)!!, 1e-9)
+        assertNull("no read for 10 s: no value", c.acPressure(15_600))
+        assertNull("after a pause three again", read(20_000, 0))
+        assertNull(read(21_100, 17))
+        assertEquals(3.4, read(22_200, 17)!!, 1e-9)
+        c.reset(22_200)
+        assertNull(c.acPressure(22_200))
+    }
+
     /**
      * The start window (owner 2026-12-15: every value, as often as it goes, around the start): from
      * the ignition (rpm 0) to 60 s after the engine runs, `21 A0/A1/A2` (and A6 when owed) on a

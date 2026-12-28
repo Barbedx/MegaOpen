@@ -64,6 +64,13 @@ object Sig {
     const val ODOMETER = "odometer"
     /** The boost over the atmosphere, bar: the app's engine watch reads it (`21 A0`) and sets the board's `boost`. */
     const val BOOST = "boost"
+    /** The A/C asked for: the UCH's request to the engine (0x35D) and the climate panel's (0x374). */
+    const val AC_REQUEST = "ac_request"
+    const val CLIM_AC_SEL = "clim_ac_sel"
+    /** The A/C compressor switched on, the UPC's word (0x625), not a clutch sensor; `ac_compressor` is the panel's lamp. */
+    const val AC_COMP = "ac_comp_upc"
+    /** The app's own: the A/C gas pressure, bar (the engine watch's `21 A0`), never asked of the board: it has no such signal. */
+    const val AC_PRESS = "ac_press"
     /** The app's own: the four wheels' spread ([withDerived] in Measures.kt), never asked of the board. */
     const val WHEEL_SPREAD = "wheel_spread"
     /** The ABS's four wheel speeds, in the order FL, FR, RL, RR (the tyre check's wheel 0…3). */
@@ -90,6 +97,9 @@ object Sig {
         ACCEL_LAT, YAW_RATE, HEATER_W, DRIVE_NO_LIGHTS, DRIVE_HANDBRAKE, FUEL_LOW,
         FUEL_LEVEL, RANGE, OIL_LEVEL, SERVICE_KM, ODO_CLUSTER, ODOMETER, KEY_ON, KEY_ACC,
     ) + WHEELS + BOOST
+
+    /** The feed's second request: [FEED] fills the 512 characters of one. */
+    val FEED_AC: List<String> = listOf(AC_REQUEST, CLIM_AC_SEL, AC_COMP)
 
     /** Names in [FEED] that are not in the board's table by design (none now): SigTest lets them through. */
     val NOT_BOARD = emptySet<String>()

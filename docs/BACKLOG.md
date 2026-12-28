@@ -17,6 +17,11 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-28 (#697): the feed's request to the board is full.** `CarFrame.query()` is 505 of the 512 characters its server takes (`CONFIG_HTTPD_MAX_URI_LEN`);
+  one more name in `Sig.FEED` and the whole answer is refused. The A/C's three go in a second request (`Sig.FEED_AC`, every other round); the next signals go there.
+- **2026-12-28 (#697): stray values in `61 A0`.** 13 of 112 954 replies in the last 45 boots of `mo-4580` have byte 21 at 0 or 43-45 bar with another reply's bytes in
+  them (boot 2188, 2190, 2206, 2212: `... E1 E1 19 19 ...`). The A/C pressure takes the median of three; `boost` and `eng_batt` come from the same replies unfiltered.
+  Not known whether the log lost frames or the reply reached the app so.
 - **2026-12-28 (#690): the UCH's `21 15` currents are crossed against DDT's names on this car.** All 18 non-zero replies (boots 2155, 2188,
   2190, 2192, 2194) beside 0x60D byte 1: right blinking (12) in bytes 2-3 («gauche»), left (6) in bytes 4-5 («droite»). Companion's
   `ind_cur_l/r` are fixed (`CarReads.uch2115`). Still by DDT's names: `web/diag` (`tools/webdiag_labels/uch.json:77`) and the bench's

@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **The air conditioning in the small view of the car** (the launcher's slot, the portrait overview, picture-in-picture; #697): asked for (the snowflake), the compressor switched on, the gas pressure in bar. Blue while the compressor works, a yellow frame while it is asked for and stands, «—» with no data. Companion only: board 2.0.15 gives the signals, the pressure is from the engine's `21 A0` the app reads already.
 - **The board's version in the panel menu**: Service › Firmware, read-only (needs the next board image).
 
 ### Fixed
