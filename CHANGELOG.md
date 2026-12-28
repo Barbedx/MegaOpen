@@ -5,16 +5,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-28
+
+Board and Companion: both change (the board in the car is on 2.0.15; Companion updates it over USB). In short: the front fogs' test (two buttons), the board voltage beside the picture in place of the track's time, the air conditioning in the small view of the car.
+
+What was checked: unit tests; the fog test's board part also on the bench with a simulated car. **Nothing of this release was run in the car yet**: whether the fogs light, the look of the voltage on the real display and the air conditioning's row are to be seen there. The fog test is for a standing car only.
+
 ### Added
-- **The air conditioning in the small view of the car** (the launcher's slot, the portrait overview, picture-in-picture; #697): asked for (the snowflake), the compressor switched on, the gas pressure in bar. Blue while the compressor works, a yellow frame while it is asked for and stands, «—» with no data. Companion only: board 2.0.15 gives the signals, the pressure is from the engine's `21 A0` the app reads already.
-- **The board's version in the panel menu**: Service › Firmware, read-only (needs the next board image).
-- **«Тест протитуманок»** in Service: the front fogs on for 20 s on a standing car, two ways to compare: the UPC's own output test, and the board repeating the UCH's 0x60D with the fogs asked for (needs the next board image; the owner's exception to «the board only listens», form #688). Both write the frames to the log. The OBD adapter's switch goes back as it was, after a lost link or a killed app too. Not yet run on the car.
+- **The air conditioning in the small view of the car** (the launcher's slot, the portrait overview, picture-in-picture; #697): asked for (the snowflake), the compressor switched on, the gas pressure in bar. Blue while the compressor works, a yellow frame while it is asked for and stands, «—» with no data. The board gives the signals, the pressure is from the engine's `21 A0` the app reads already.
+- **The board's version in the panel menu**: Service › Firmware, read-only.
+- **«Тест протитуманок»** in Service: the front fogs on for 20 s on a standing car, two ways to compare: the UPC's own output test, and the board repeating the UCH's 0x60D with the fogs asked for (needs board 2.1.1; the owner's exception to «the board only listens», form #688). Both write the frames to the log. The OBD adapter's switch goes back as it was, after a lost link or a killed app too. Not yet run on the car.
 
 ### Changed
-- **The street screens show the board voltage left of the picture** (`13.4V`) in place of the track's time; the time stays on the picture «media» and on «box_media_time» (needs the next board image).
+- **The street screens show the board voltage left of the picture** (`13.4V`) in place of the track's time; the time stays on the picture «media» and on «box_media_time».
 
 ### Fixed
-- **No text over the picture on the street screens**: the track's length («/2:31») was drawn into it (needs the next board image).
+- **No text over the picture on the street screens**: the track's length («/2:31») was drawn into it.
 - **The indicators' raw currents (`ind_cur_l` / `ind_cur_r`) were on the wrong sides** in Companion: on the owner's car the UCH gives them crossed against DDT's names. The arrows and the indicators' faults are unchanged.
 
 ## [2.1.0] - 2026-12-27
