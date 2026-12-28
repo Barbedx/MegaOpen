@@ -20,6 +20,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.AirlineSeatReclineNormal
@@ -79,18 +80,21 @@ fun CarHud(frame: CarFeed.Frame?, link: CarFeed.Link, compact: Boolean, modifier
 
 /**
  * Over the car in picture-in-picture (pip-dashboard.md, «Speed in figures and boost as a live
- * graph»): the speed in figures at the top left and the boost's 30 s at the bottom, both at the
- * window's edges so the car between stays seen. Sized for the DUDU's small portrait PiP.
+ * graph»): the speed in figures at the top left with the A/C under it ([AcRow]) and the boost's 30 s
+ * at the bottom, at the window's edges so the car between stays seen. Sized for the DUDU's small portrait PiP.
  * Takes no touches: a tap goes to the car (it opens the app).
  */
 @Composable
 fun PipHud(frame: CarFeed.Frame?, history: CarHistory, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize()) {
-        Row(Modifier.align(Alignment.TopStart).padding(6.dp), verticalAlignment = Alignment.Bottom) {
-            Text(frame?.state?.speedKmh?.roundToInt()?.toString() ?: "–", color = Color.White, fontWeight = FontWeight.Light,
-                fontSize = 30.sp)
-            Text(" " + stringResource(R.string.car_kmh), color = Palette.InkDim, fontSize = 12.sp,
-                modifier = Modifier.padding(bottom = 4.dp))
+        Column(Modifier.align(Alignment.TopStart).padding(6.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(frame?.state?.speedKmh?.roundToInt()?.toString() ?: "–", color = Color.White, fontWeight = FontWeight.Light,
+                    fontSize = 30.sp)
+                Text(" " + stringResource(R.string.car_kmh), color = Palette.InkDim, fontSize = 12.sp,
+                    modifier = Modifier.padding(bottom = 4.dp))
+            }
+            AcRow(frame?.values.orEmpty(), Modifier.background(Palette.GlassChip, RoundedCornerShape(8.dp)))
         }
         BoostGraph(history, frame?.values, small = true, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp))
     }
@@ -223,7 +227,7 @@ private const val DASH = "—"
 
 /**
  * The compact overview's steady readings ([statics]) as one panel, two by two: the coolant and the
- * battery, the cabin and outside, the sun under them; each a symbol and its number (tabular, in a slot as wide as
+ * battery, the cabin and outside, the sun under them, the A/C's row last ([AcRow]); each a symbol and its number (tabular, in a slot as wide as
  * «000°» / «00,0 В» / «0000 Вт/м²»), «—» in place without a value (owner, 2026-12-16: "температури й вольтаж
  * якось компактніше"). [modifier] gives the panel its width and background.
  */
@@ -257,6 +261,51 @@ internal fun Statics(values: Map<String, Double>, modifier: Modifier = Modifier)
                 }
             }
         }
+        AcRow(values, Modifier.fillMaxWidth())
+    }
+}
+
+/** A lamp of the A/C's row: [None] no data, never shown as off. */
+internal enum class AcLamp { None, Off, On }
+/** The A/C as shown: asked for, the compressor switched on, the gas pressure in bar («—» without one). */
+internal data class Ac(val request: AcLamp, val compressor: AcLamp, val bar: String) {
+    /** Asked for, and the compressor stands. */
+    val waits get() = request == AcLamp.On && compressor == AcLamp.Off
+}
+
+/**
+ * The A/C of [values]: the request is the climate panel's or the UCH's, whichever asks; the
+ * compressor is the UPC's word for it (0x625), not a clutch sensor. Pure: CompactTest.
+ */
+internal fun ac(values: Map<String, Double>): Ac {
+    fun lamp(vararg v: Double?) = when { v.any { it != null && it != 0.0 } -> AcLamp.On; v.all { it == null } -> AcLamp.None; else -> AcLamp.Off }
+    return Ac(lamp(values[Sig.AC_REQUEST], values[Sig.CLIM_AC_SEL]), lamp(values[Sig.AC_COMP]),
+        values[Sig.AC_PRESS]?.let { "%.1f".format(it) } ?: DASH)
+}
+
+/**
+ * The A/C in one row of fixed slots: the snowflake (asked for), the compressor (switched on), the gas
+ * pressure. The whole row is blue while the compressor works, and has a yellow frame while it is
+ * asked for and stands; a lamp with no data is dim with «—» beside it.
+ */
+@Composable
+internal fun AcRow(values: Map<String, Double>, modifier: Modifier = Modifier) {
+    val a = ac(values)
+    val runs = a.compressor == AcLamp.On
+    val shape = RoundedCornerShape(8.dp)
+    val dashW = reserved(DASH, 11.sp)
+    Row(modifier.background(if (runs) Color(ISO_BLUE).copy(alpha = 0.35f) else Color.Transparent, shape)
+        .border(1.5.dp, if (runs) Color(ISO_BLUE) else if (a.waits) Palette.Warn else Color.Transparent, shape)
+        .padding(horizontal = 4.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        @Composable fun lamp(icon: ImageVector, what: Int, l: AcLamp, on: Color) {
+            Icon(icon, stringResource(what), tint = if (l == AcLamp.On) on else Palette.Muted.copy(alpha = 0.45f), modifier = Modifier.size(18.dp))
+            Text(if (l == AcLamp.None) DASH else "", color = Palette.Muted, fontSize = 11.sp, maxLines = 1, modifier = Modifier.width(dashW))
+        }
+        lamp(Icons.Filled.AcUnit, R.string.tel_ac_request, a.request, if (a.waits) Palette.Warn else Color.White)
+        lamp(Lamps.compressor, R.string.tel_ac_comp, a.compressor, Color.White)
+        Text(a.bar + " " + stringResource(R.string.unit_bar), color = if (a.bar == DASH) Palette.Muted else Palette.Ink, fontSize = 13.sp, style = TNUM,
+            maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(reserved("00,0 " + stringResource(R.string.unit_bar), 13.sp)))
     }
 }
 

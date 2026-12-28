@@ -54,6 +54,9 @@ internal object Lamps {
     /** Reverse: an "R" in a ring. */
     val reverse = icon("reverse", "M12 3.5 a8.5 8.5 0 1 0 0.01 0 Z", "M9.8 7.8 V16.2 M9.8 7.8 H13 A2.3 2.3 0 0 1 13 12.4 H9.8 M13 12.4 L15 16.2")
 
+    /** The A/C compressor: its pulley with the hub, the body behind. */
+    val compressor = icon("compressor", "M8.5 6 a6 6 0 1 0 0.01 0 Z", "M8.5 10.3 a1.7 1.7 0 1 0 0.01 0 Z", "M13 7.5 H19 Q21 7.5 21 9.5 V14.5 Q21 16.5 19 16.5 H13")
+
     /** The PTC heater: three heat waves over a plate. */
     val heater = icon("heater", "M7 17 q-2 -3 0 -5.5 t0 -5.5", "M12 17 q-2 -3 0 -5.5 t0 -5.5", "M17 17 q-2 -3 0 -5.5 t0 -5.5", "M4.5 20.5 H19.5")
 }

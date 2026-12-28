@@ -320,6 +320,29 @@ class PollClientsTest {
         assertEquals(60, sig["boost"])
     }
 
+    /** The A/C pressure: byte 21 x 0.2 bar of the same reply (0x1C = 5.6), the app's alone: the board is never sent it. */
+    @Test fun theAcPressureFrom21A0() {
+        val a0 = DdtAsset.req(engine, "21A0")
+        val idle = DdtAsset.bytes("61A0B3BE650D7A0D02EB02F00000003C705F00031C0000000000")
+        fun with(raw: Int) = idle.copyOf().also { it[20] = raw.toByte() }
+        assertEquals(5.6, EngineWatchClient.acPressure(a0, idle)!!, 1e-9)
+        assertNull(EngineWatchClient.acPressure(a0, idle.copyOf(20)))                    // a short reply: no byte 21
+        val c = EngineWatchClient { listOf(a0) }.also { it.configure(true, 1000L, 0, sink) }
+        assertNull(c.acPressure(0))
+        step(c, 0) { DiagReply.Ok(with(17), 0x7E8) }
+        assertEquals(3.4, c.acPressure(0)!!, 1e-9)
+        step(c, 1000) { DiagReply.Ok(with(225), 0x7E8) }                                 // a stray reply never shows
+        assertEquals(3.4, c.acPressure(1000)!!, 1e-9)
+        step(c, 2000) { DiagReply.Ok(with(27), 0x7E8) }
+        step(c, 3000) { DiagReply.Ok(with(27), 0x7E8) }
+        assertEquals(5.4, c.acPressure(3000)!!, 1e-9)                                    // the compressor on: it follows
+        assertTrue("ac_press" !in sig)
+        assertEquals(5.4, c.acPressure(12_900)!!, 1e-9)
+        assertNull("no read for 10 s: no value", c.acPressure(13_100))
+        c.reset(13_000)
+        assertNull(c.acPressure(13_000))
+    }
+
     /**
      * The start window (owner 2026-12-15: every value, as often as it goes, around the start): from
      * the ignition (rpm 0) to 60 s after the engine runs, `21 A0/A1/A2` (and A6 when owed) on a

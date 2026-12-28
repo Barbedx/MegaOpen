@@ -6,10 +6,13 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import ua.megaopen.companion.car.Sig
+import ua.megaopen.companion.car.stage.Ac
+import ua.megaopen.companion.car.stage.AcLamp
 import ua.megaopen.companion.car.stage.Level
 import ua.megaopen.companion.car.stage.Reading
 import ua.megaopen.companion.car.stage.ReadingChip
 import ua.megaopen.companion.car.stage.Tell
+import ua.megaopen.companion.car.stage.ac
 import ua.megaopen.companion.car.stage.rpmText
 import ua.megaopen.companion.car.stage.statics
 import ua.megaopen.companion.car.stage.telltales
@@ -74,6 +77,26 @@ class CompactTest {
             ReadingChip(Reading.Sun, "300", Level.Normal),
         ), statics(mapOf(Sig.ENG_TEMP to 89.4, Sig.BATT_V to 14.08, Sig.CABIN_TEMP to 21.6, Sig.OUT_TEMP to -4.0, Sig.CLIM_SUN to 300.0)))
         assertEquals("0", statics(mapOf(Sig.CLIM_SUN to 0.0)).last().number)      // the dark is a value, not «—»
+    }
+
+    @Test fun theAcAskedForRunningAndItsPressure() {
+        fun of(req: Double?, sel: Double?, comp: Double?, bar: Double?) = ac(listOfNotNull(req?.let { Sig.AC_REQUEST to it },
+            sel?.let { Sig.CLIM_AC_SEL to it }, comp?.let { Sig.AC_COMP to it }, bar?.let { Sig.AC_PRESS to it }).toMap())
+        assertEquals(Ac(AcLamp.Off, AcLamp.Off, "3,4"), of(0.0, 0.0, 0.0, 3.4))          // not asked for
+        val waits = of(1.0, 1.0, 0.0, 3.4)
+        assertEquals(Ac(AcLamp.On, AcLamp.Off, "3,4"), waits)                            // asked for, the compressor stands
+        assertTrue(waits.waits)
+        val runs = of(1.0, 1.0, 1.0, 12.42)
+        assertEquals(Ac(AcLamp.On, AcLamp.On, "12,4"), runs)
+        assertEquals(false, runs.waits)
+        assertEquals(Ac(AcLamp.None, AcLamp.None, "—"), of(null, null, null, null))      // no data is not «off»
+        val half = of(1.0, 1.0, null, null)                                              // the compressor not known: no «stands»
+        assertEquals(Ac(AcLamp.On, AcLamp.None, "—"), half)
+        assertEquals(false, half.waits)
+        assertTrue(of(0.0, 1.0, 0.0, null).waits)                                        // the panel asks, the UCH does not pass it on
+        assertEquals("0,0", of(null, null, null, 0.0).bar)                               // an empty system is a value
+        // the climate panel's lamp is not the compressor
+        assertEquals(AcLamp.None, ac(mapOf("ac_compressor" to 1.0)).compressor)
     }
 
     @Test fun readingLevels() {
