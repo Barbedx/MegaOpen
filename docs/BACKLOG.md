@@ -21,7 +21,7 @@ where.
   is one code for 59 signs of the UCH: 51 are in `21 14` (read; none changed when 9500 came on 23, 27, 28 and 29.12), the other 8 only in `21 AA`, beside the key secret «Code verrou _84»
   (bytes 19-20). `diag/LockSigns.kt`: one request object passes `MoDiagPort`, which cuts the reply to the signs and wipes it; any other `21 AA` is refused as before; a board under 2.0.4 (no
   `SecretMask.h`) is not asked. Asked by the poller after the codes (first pass, with 9500, once after it) and by the UCH's faults page. **Not confirmed:** the bits are the same in all ten
-  UCH_84* files, but this UCH's program (0450) has no file; a reply that is not 26 bytes long is not decoded. Next: the first real reply's length and signs with 9500 there (`poll: blk_uch lock signs`).
+  UCH_84* files, and this UCH (soft 0322, version 0460) is in `UCH_84_J84_05_00`'s list, but no reply of it was ever seen; one that is not 26 bytes long is not decoded. Next: the first real reply's length and signs with 9500 there (`poll: blk_uch lock signs`).
 - **2026-12-29: 25.0 «Tension verrou hors limites» is in DDT's `21 AA` only**, not in pyren's DF002 (10058): with that sign alone pyren shows no fault while 9500 is there.
 
 - **2026-12-28 (#698): the owner's words of 2026-12-15 were done in another place.** «давай туди просто вольтаж … типу 13.4V якраз 5 символів» was about the text

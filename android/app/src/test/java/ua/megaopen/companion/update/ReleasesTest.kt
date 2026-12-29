@@ -141,6 +141,16 @@ class ReleasesTest {
         assertTrue(noBoard.nothing)
     }
 
+    /** 2.1.2 is Companion only: the board on 2.1.1, which had an image of its own, is up to date. */
+    @Test fun theBoardOf211StaysWith212() {
+        val list = JSONArray()
+            .put(fwRel("v2.1.2", false, "megaopen-companion-2.1.2.apk", "SHA256SUMS"))
+            .put(fwRel("v2.1.1", false, "megaopen-companion-2.1.1.apk", "megaopen-t2can-2.1.1.bin", "SHA256SUMS"))
+        val before = Releases.plan(list, false, Releases.mine("2.1.1", "v2.1.1"), "t2can", "v2.1.1")!!
+        assertEquals("v2.1.2", before.app!!.tag); assertNull(before.board)
+        assertTrue(Releases.plan(list, false, Releases.mine("2.1.2", "v2.1.2"), "t2can", "v2.1.1")!!.nothing)
+    }
+
     /** 2.0.19 is Companion only, as 2.0.16 to 2.0.18 were: a board on 2.0.15 is up to date, before the app's update and after it. */
     @Test fun aCompanionOnlyReleaseLeavesTheBoardAlone() {
         val list = JSONArray()

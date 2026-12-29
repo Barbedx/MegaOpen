@@ -5,6 +5,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-29
+
+Companion only: the board stays on 2.1.1 (no board image in this release). In short: what may stand behind the UCH's code 9500.
+
+What was checked: unit tests and the page with made-up data. **Not run in the car yet**, and where the signs are in the reply is **not confirmed** for this UCH's program: they are by DDT's file for its version (`UCH_84_J84_05_00`), but no such reply of the car was seen yet.
+
+### Added
+- **The steering lock's eight signs in «Діагностика»** (UCH › «Несправності» › «Замок керма»): position unknown, antiscan, the lock and the UCH not knowing each other, major and minor internal fault, the actuator, the supply voltage, an inconsistent message. The UCH has one code, 9500, for 59 signs; these are the eight the app did not read. Read only. The app also reads them by itself after the UCH's codes (at the start, while 9500 is there and once after it) and logs their names. A reply of another length than DDT's is not decoded.
+
+### Security
+- **The key's code in the same reply goes nowhere**: the signs are cut out as the reply arrives and the rest is wiped, so the code is not on the screen, in the log or in the uploads. The board blanks that reply in its records since 2.0.4; an older board is not asked. Any other request for that reply is refused as before.
+
 ## [2.1.1] - 2026-12-28
 
 Board and Companion: both change (the board in the car is on 2.0.15; Companion updates it over USB). In short: the front fogs' test (two buttons), the board voltage beside the picture in place of the track's time, the air conditioning in the small view of the car.

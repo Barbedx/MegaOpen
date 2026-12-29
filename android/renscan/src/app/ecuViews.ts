@@ -499,7 +499,7 @@ function lockSignsBox(board: BoardLink, list: FaultList): HTMLElement {
       h('p', {}, on ? `Є ознак: ${on} із ${r.signs.length}.${there ? ` Можлива причина коду ${LOCK_CODE}.` : ''}` : `Жодної з ${r.signs.length} ознак зараз немає.`),
       h('div', { class: 'list' }, ...[...r.signs].sort((a, b) => Number(b.on) - Number(a.on)).map((s) =>
         h('div', { class: 'item' }, h('span', { class: 'grow' }, s.name), h('span', { class: `chip ${s.on ? 'bad' : ''}` }, s.on ? 'Є' : 'НЕМАЄ')))),
-      h('p', { class: 'muted small' }, 'Не підтверджено: місця ознак узято з DDT (UCH_84_J84_05_00), точного файлу для прошивки цього блока немає. Це підказка, а не діагноз.'));
+      h('p', { class: 'muted small' }, 'Не підтверджено: місця ознак узято з DDT (UCH_84_J84_05_00), на машині їх ще не звірено. Це підказка, а не діагноз.'));
   }).catch((e) => show(h('p', { class: 'muted' }, `Ознаки не прочитано: ${message(e)}`)));
   return box;
 }

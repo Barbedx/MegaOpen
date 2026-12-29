@@ -16,8 +16,9 @@ import ua.megaopen.companion.update.Releases
  * [BOARD_MIN]); an older board is not asked.
  *
  * The bytes are by DDT: the same in every UCH_84* file (LockSignsTest), and pyren's DF002 (10058)
- * reads the same bits but 25.0, which only DDT names. This UCH's program (0450) has no file of its
- * own, so the layout is NOT confirmed for it: whoever shows the signs says so. Pure: LockSignsTest.
+ * reads the same bits but 25.0, which only DDT names. This car's UCH (soft 0322, version 0460) is in
+ * UCH_84_J84_05_00's list, but no reply of it was ever seen: the layout is NOT confirmed on the car
+ * and whoever shows the signs says so. Pure: LockSignsTest.
  */
 object LockSigns {
     /** Byte (1 = the reply's `61`) and bit (0 = the lowest) by DDT; 1 is a fault. */
