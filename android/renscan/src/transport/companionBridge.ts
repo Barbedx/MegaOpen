@@ -1,17 +1,22 @@
 /**
  * The bridge MegaOpen Companion gives the page it hosts (its «Діагностика» tab): `window.MODiag`,
  * strings and numbers only. A call that takes time carries an id and is answered through
- * `window.__moDiag(id, json)`. Contract version 4 (docs/design/renscan-in-companion.md in MegaOpen).
+ * `window.__moDiag(id, json)`. Contract version 7 (docs/design/renscan-in-companion.md in MegaOpen).
  */
-import { BoardRefused, type BoardPort, type BoardStatus, type Outcome } from '../diag/boardLink';
+import { BoardRefused, type BoardPort, type BoardStatus, type LockSigns, type Outcome } from '../diag/boardLink';
 
-export const BRIDGE_VERSION = 6;
+export const BRIDGE_VERSION = 7;
 
 /** What Companion exposes. */
 export interface MODiag {
   version(): number;
   /** One whole request to an ECU; answered {st: ok|negative|timeout|bad|refused|lost, resp?, code?}. */
   request(id: number, tx: string, hex: string, timeoutMs: number): void;
+  /**
+   * The steering lock's signs of the UCH; answered {st: ok, length, signs?: [{name, on}]} or as a request.
+   * The reply they come in holds a key secret: the app cuts them out, the page never sees the rest.
+   */
+  lockSigns(id: number): void;
   /** Arm the board's modify tier; answered {st: ok} or {st: refused, code}. */
   arm(id: number): void;
   /** BoardStatus as JSON. */
@@ -55,6 +60,8 @@ interface Reply {
   st: Outcome['st'] | 'refused' | 'lost';
   resp?: string;
   code?: string;
+  length?: number;
+  signs?: LockSigns['signs'];
 }
 
 declare global {
@@ -108,6 +115,11 @@ export function companionPort(bridge: MODiag, host: { __moDiag?: (id: number, js
       refused(r);
       if (!r || r.st === 'timeout') return null;
       return { st: r.st as Outcome['st'], resp: r.resp };
+    },
+    async lockSigns() {
+      const r = await call((id) => bridge.lockSigns(id), 1000 + GIVE_UP_EXTRA);
+      refused(r);
+      return r?.st === 'ok' ? { length: r.length ?? 0, signs: r.signs } : null;
     },
     async status() {
       return JSON.parse(bridge.status()) as BoardStatus;

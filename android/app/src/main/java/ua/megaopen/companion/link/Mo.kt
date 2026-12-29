@@ -202,6 +202,9 @@ object Mo {
             check(got == total) { "short: $got of $total" }
             return DiagResp(status, code, respId, b)
         }
+
+        /** The reply's bytes zeroed, whole or not (LockSigns: a key secret is among them). */
+        fun wipe() { buf?.fill(0) }
     }
 
     // ---- ELM channel (§11) ----------------------------------------------------------------

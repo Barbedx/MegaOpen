@@ -29,9 +29,9 @@ export const walkScreens = (own: Own[]) => describe('the screens', () => {
     }) as unknown as typeof fetch;
     const nothing = () => {};
     window.MODiag = {
-      version: () => 6, theme: () => '{}', loadCar: () => '[]', saveCar: nothing, log: nothing, nav: nothing, scan: nothing, kick: nothing,
+      version: () => 7, theme: () => '{}', loadCar: () => '[]', saveCar: nothing, log: nothing, nav: nothing, scan: nothing, kick: nothing,
       commands: () => true, target: () => '', watched: () => '[]', codes: () => '[]', codesRequest: () => '', watch: () => '{}', unwatch: () => false,
-      status: () => JSON.stringify({ link: true, armed: true, armLeftS: 600, standing: true, holder: '' }), arm: nothing, loadKept: () => '', saveKept: () => true,
+      lockSigns: nothing, status: () => JSON.stringify({ link: true, armed: true, armLeftS: 600, standing: true, holder: '' }), arm: nothing, loadKept: () => '', saveKept: () => true,
       request(id: number, tx: string, hex: string) {
         wire.push(`${tx} ${hex}`);
         const read = /^2[12]/.test(hex);

@@ -153,6 +153,11 @@ object Blocks {
         val dtc: String? = null,
         /** Its DDT file's reads asked after the codes, once a pass ([BlockClient.more]); its codes are named by that file. */
         val more: List<String> = emptyList(),
+        /**
+         * The UCH: the steering lock's signs ([ua.megaopen.companion.diag.LockSigns]) are asked after its codes,
+         * once a link session, in each pass with the code they may stand behind, and once when that is gone.
+         */
+        val lock: Boolean = false,
     ) {
         val signal get() = sig ?: "dtc_$key"
     }
@@ -176,7 +181,7 @@ object Blocks {
         Def("dae", 0x742, 0x762, session = true, freeze = true),
         Def("cluster", 0x743, 0x763, "cluster_reboot"),
         Def("climate", 0x744, 0x764, session = true, scheduled = true),
-        Def("uch", 0x745, 0x765, session = true, scheduled = true, dtc = "17FF00"),
+        Def("uch", 0x745, 0x765, session = true, scheduled = true, dtc = "17FF00", lock = true),
         Def("roof", 0x74B, 0x76B, session = true, more = listOf(Roof.CONDITIONS, Roof.GENERAL)),
         Def("upc", 0x74D, 0x76D, session = true),
         Def("escl", 0x751, 0x771),

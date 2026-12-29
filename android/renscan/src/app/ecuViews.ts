@@ -7,7 +7,7 @@ import { closed, currentInput, keepRest, readBefore, replaces, restore, touched,
 import { blockKey, keepFirst, loadKept, saidBy, storeOf, UNNAMED, type First } from '../diag/kept';
 import { commandAllowed, RESET } from '../diag/release';
 import { RISK_TEXT, risksOf } from '../diag/risk';
-import { boardNever } from '../diag/boardLink';
+import { boardNever, type BoardLink } from '../diag/boardLink';
 import { browserXml } from '../db/xml';
 import { DemoLink, negativeText, type Copy } from '../diag/link';
 import { canTarget, isoTarget, type Car, type CarEcu, saveCar } from '../diag/scan';
@@ -15,7 +15,7 @@ import { WATCH_NO, watchAsk, watchedAs, type WatchAsk } from '../diag/watch';
 import { demoShape, EcuSession, encodeParam, faultCount, parseDump, udsStatusBits, type CodeInfo, type CommandPlan, type CommandResult, type Step, type FaultHit, type FaultList, type ParamType } from '../diag/session';
 import { ddtMenu } from './ddtViews';
 import { scenarioScreen } from './scenarioViews';
-import { act, armRow, boardArmFor, confirm, db, dialog, h, hold, host, log, message, needDb, needFree, needLink, push, refresh, relang, say, settings, sleep, stopping, texts, toast, type Text, type View } from './core';
+import { act, armRow, boardArmFor, confirm, conn, db, dialog, h, hold, host, log, message, needDb, needFree, needLink, push, refresh, relang, say, settings, sleep, stopping, texts, toast, type Text, type View } from './core';
 
 export interface EcuCtx {
   car: Car;
@@ -453,9 +453,11 @@ function faultsView(ctx: EcuCtx): View {
       if (!erase) root.append(h('p', { class: 'muted small' }, 'У цього блока немає команди стирання.'));
       else root.append(...[armRow([{ el: clear }])].filter((x) => x !== null));
       if (warning) root.append(h('div', { class: 'error' }, warning));
-      if (withheld.length > 0) root.append(h('p', { class: 'muted small' }, `Не питаємо: ${withheld.join(', ')}. У тій самій відповіді блока секрети ключа.`));
+      if (withheld.length > 0) root.append(h('p', { class: 'muted small' }, `Не визначаємо: ${withheld.join(', ')}. У тій самій відповіді блока секрети ключа.`));
+      const lock = conn.board && !session.link.demo && ctx.ecu.tx === UCH_TX ? [lockSignsBox(conn.board)] : [];
       if (hits.length === 0) {
         if (!warning) root.append(h('p', { class: 'ok' }, 'Несправностей немає.'));
+        root.append(...lock);
         return;
       }
       const rows = h('div', { class: 'list' });
@@ -473,8 +475,31 @@ function faultsView(ctx: EcuCtx): View {
       }
       root.append(rows);
       if (same.length > 0) root.append(h('p', { class: 'muted small' }, `У списку кодів блока ці самі несправності: ${same.join(', ')}.`));
+      root.append(...lock);
     },
   };
+}
+
+const UCH_TX = '745';
+
+/**
+ * The steering lock's signs under the UCH's faults (the app's LockSigns.kt): what may stand behind 9500, its one
+ * code for all the flags. Read after the faults, so a lock that does not answer costs them nothing.
+ */
+function lockSignsBox(board: BoardLink): HTMLElement {
+  const box = h('div', {}, h('h3', {}, 'Замок керма'), h('p', { class: 'muted' }, 'Читаю ознаки замка…'));
+  const show = (...rows: HTMLElement[]) => box.replaceChildren(h('h3', {}, 'Замок керма'), ...rows);
+  board.lockSigns().then((r) => {
+    if (!r) return show(h('p', { class: 'muted' }, 'Ознаки не прочитано: блок не віддав відповіді.'));
+    if (!r.signs) return show(h('p', { class: 'muted' }, `Ознаки не розібрано: відповідь блока має ${r.length} байтів, а за DDT їх 26.`));
+    const on = r.signs.filter((s) => s.on).length;
+    show(
+      h('p', {}, on ? `Є ознак: ${on} із ${r.signs.length}. Можлива причина коду 9500.` : `Жодної з ${r.signs.length} ознак зараз немає.`),
+      h('div', { class: 'list' }, ...[...r.signs].sort((a, b) => Number(b.on) - Number(a.on)).map((s) =>
+        h('div', { class: 'item' }, h('span', { class: 'grow' }, s.name), h('span', { class: `chip ${s.on ? 'bad' : ''}` }, s.on ? 'Є' : 'НЕМАЄ')))),
+      h('p', { class: 'muted small' }, 'Не підтверджено: місця ознак узято з DDT (UCH_84_J84_05_00), точного файлу для прошивки цього блока немає. Це підказка, а не діагноз.'));
+  }).catch((e) => show(h('p', { class: 'muted' }, `Ознаки не прочитано: ${message(e)}`)));
+  return box;
 }
 
 /** A fault's name; a code the database does not have goes with its number. */

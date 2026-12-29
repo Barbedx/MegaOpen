@@ -56,6 +56,9 @@ class RenScanHost(
         return reply(bytes, arbiter.tab(DiagReq(id, bytes, timeoutMs.coerceIn(TIMEOUT_MIN, TIMEOUT_MAX))))
     }
 
+    /** The steering lock's signs of the UCH, for its faults page ([LockSigns]): never the reply they came in. */
+    suspend fun lockSigns(): JSONObject = LockSigns.json(arbiter.tab(LockSigns.REQ))
+
     /**
      * The board's modify tier armed (10 min, the board checks standing itself). It needs the
      * adapter's switch on, so that goes with it.
@@ -220,7 +223,7 @@ class RenScanHost(
         }
 
         /** The bridge's contract number; the page refuses another one. */
-        const val VERSION = 6
+        const val VERSION = 7
         const val KEPT = "kept.json"
         const val OBD = "/api/obd"
         const val TIMEOUT_MIN = 100

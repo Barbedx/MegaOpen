@@ -523,6 +523,7 @@ class PollClientsTest {
             asked += q.hex
             if (q.hex == "10C0" && opens) { openedAt = now; return ok("50C0") }
             if (q.hex == "17FF00" && now - openedAt < 5_500) return ok(codes)
+            if (q.hex == "21AA" && now - openedAt < 5_500) return ok("61AA1A00")   // the lock's signs, as the port gives them
             return DiagReply.Timeout
         }
     }
@@ -554,6 +555,7 @@ class PollClientsTest {
         // the first in another's session; then silent outside it at the 2nd, 3rd, 5th and 9th pass, straight in it between
         assertEquals(10, ecu.asked.count { it == "10C0" })
         assertEquals(11 + 4, ecu.asked.count { it == "17FF00" })
+        assertEquals(1, ecu.asked.count { it == "21AA" })   // no 9500: once a link session
     }
 
     /** One stray silence gives a block one session, not a session each pass to the end of the link. */
@@ -564,6 +566,7 @@ class PollClientsTest {
             for (pass in 0L..9L) {
                 var stray = pass == 3L
                 while (true) step(c, pass * 60_000) { q ->
+                    if (q.hex == "21AA") return@step ok("61AA1A00")
                     asked += q.hex
                     if (stray) { stray = false; DiagReply.Timeout } else if (q.hex == "10C0") ok("50C0") else ok("5700")
                 } ?: break
@@ -684,17 +687,18 @@ class PollClientsTest {
                 "10C0" -> { ses = true; ok("50C0") }
                 "2180" -> if (ses) ok("6180" + "00".repeat(20)) else DiagReply.Negative(0x80)
                 "17FF00" -> if (ses) ok("5701" + "503140") else DiagReply.Negative(0x80)
+                "21AA" -> if (ses) ok("61AA1A00") else DiagReply.Negative(0x80)
                 else -> DiagReply.Timeout
             }
         }
         val asked = ArrayList<String>()
         var t = 0L
-        repeat(5) { step(c, t, uch)?.let { asked += it.hex }; t += 10 }
-        assertEquals(listOf("2180", "10C0", "2180", "17FF00"), asked)
+        repeat(6) { step(c, t, uch)?.let { asked += it.hex }; t += 10 }
+        assertEquals(listOf("2180", "10C0", "2180", "17FF00", "21AA"), asked)
         assertEquals(1, sig["dtc_uch"])
         assertEquals("5031 (40)", c.codesText())
         asked.clear(); ses = false; t = 60_100
-        repeat(3) { step(c, t, uch)?.let { asked += it.hex }; t += 10 }
+        repeat(4) { step(c, t, uch)?.let { asked += it.hex }; t += 10 }
         assertEquals(listOf("17FF00", "10C0", "17FF00"), asked)
     }
 

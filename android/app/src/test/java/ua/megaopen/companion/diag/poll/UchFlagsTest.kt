@@ -10,6 +10,7 @@ import ua.megaopen.companion.diag.CarFile
 import ua.megaopen.companion.diag.DiagReply
 import ua.megaopen.companion.diag.DiagReq
 import ua.megaopen.companion.diag.Flags
+import ua.megaopen.companion.diag.LockSigns
 import ua.megaopen.companion.ui.overview.blockFaults
 import java.io.File
 
@@ -62,17 +63,53 @@ class UchFlagsTest {
     /** The outside temperature sensor's circuit, stored: counted, named, stored, and last on the overview's line, not red. */
     @Test fun theCarsStoredSensorFaultIsSaidQuietly() {
         val c = client()
-        // the key's secrets (21AA) are never asked for
-        val asked = pass(c, theCar.replies)
-        assertEquals(setOf("2110", "2113", "2114", "2161", "2162"), asked.dropLast(1).toSet())
-        assertEquals(6, asked.size)
-        assertEquals("17FF00", asked.last())
+        // the key's secrets (21AA) are not among the flags' reads: only the lock's signs of them, after the codes
+        val asked = pass(c, theCar.replies + ("21AA" to "61AA1A00"))
+        assertEquals(setOf("2110", "2113", "2114", "2161", "2162"), asked.dropLast(2).toSet())
+        assertEquals(7, asked.size)
+        assertEquals(listOf("17FF00", "21AA"), asked.takeLast(2))
         val v = c.view(0)
         assertEquals(1, v.dtc); assertEquals(0, v.dtcNow)
         assertEquals("ЦЕПЬ ДАТЧИКА НАРУЖНОЙ ТЕМПЕРАТУРЫ", v.codes.single().name)
         assertEquals("DF027 ЦЕПЬ ДАТЧИКА НАРУЖНОЙ ТЕМПЕРАТУРЫ (40)", c.codesText())
         val f = blockFaults(listOf(v), lamp = false, uk = true)!!
         assertEquals(listOf<Any>("blk_uch", 1, 0, "745", "DF027"), listOf(f.id, f.count, f.now, f.tx, f.code))
+    }
+
+    /**
+     * The steering lock's signs: once after the reset, in every pass with 9500, once after it went; always the
+     * port's one request ([LockSigns.REQ]), and its failure costs the codes nothing.
+     */
+    @Test fun theLocksSignsAreAskedWhen9500MayBeTheirs() {
+        val c = client()
+        val told = ArrayList<String>()
+        c.onLock = { cut, why, there -> told += LockSigns.line(cut, why).substringAfter("): ") + " $there" }
+        val none = cases.first { it.name == "nothing" }.replies
+        fun asks(list: String, lock: String?, t: Long): Boolean {
+            val asked = ArrayList<DiagReq>()
+            while (true) {
+                val q = c.due(t) ?: break
+                asked += q
+                val hex = when (q.hex) { "10C0" -> "50C0"; "17FF00" -> list; "21AA" -> lock; else -> none[q.hex] }
+                c.done(q, hex?.let { DiagReply.Ok(DdtDecode.parseHex(it)!!, 0x765) } ?: DiagReply.Negative(0x12), t, sink)
+            }
+            val at = asked.filter { it.hex == "21AA" }
+            assertTrue(at.size <= 1 && at.all { it === LockSigns.REQ })
+            assertTrue(asked.none { it.bytes[0].toInt() !in listOf(0x10, 0x17, 0x21) })
+            return at.isNotEmpty()
+        }
+        assertTrue(asks("5700", "61AA1A00", 0))
+        assertTrue(!asks("5700", "61AA1A00", 60_000))
+        assertTrue(!asks("570195002F".replace("9500", "9501"), "61AA1A00", 120_000))
+        assertTrue(asks("570195002F", "61AA1A40", 180_000))
+        assertTrue(asks("570195002F", null, 240_000))
+        assertEquals(listOf("9500"), c.codes.distinct())
+        assertEquals("live", c.state)
+        assertTrue(asks("5700", "61AA1A00", 300_000))
+        assertTrue(!asks("5700", "61AA1A00", 360_000))
+        assertEquals(listOf("none of 8 false", "voltage out of limits true", "not read, " + PollClient.whyOf(DiagReply.Negative(0x12)) + " true", "none of 8 false"), told)
+        c.reset(400_000)
+        assertTrue(asks("5700", "61AA1A00", 400_000))
     }
 
     /** One read that fails keeps what it could have told; the block's silence keeps the last faults, but no "0". */
@@ -107,8 +144,8 @@ class UchFlagsTest {
         val c = BlockClient(Blocks.ALL.first { it.key == "uch" }) { uch.copy(flags = flags) }.also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
         val said = ArrayList<String>()
         c.onDenied = { said += it }
-        val replies = mapOf("2114" to "6114000000000000", "17FF00" to "5700")
-        assertEquals(listOf("2114", "17FF00"), pass(c, replies))
+        val replies = mapOf("2114" to "6114000000000000", "17FF00" to "5700", "21AA" to "61AA1A00")
+        assertEquals(listOf("2114", "17FF00", "21AA"), pass(c, replies))
         assertEquals(listOf("2114", "17FF00"), pass(c, replies, 60_000))
         assertEquals(bad, said)
         assertNull(c.view(0).dtc)

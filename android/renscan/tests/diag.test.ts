@@ -345,6 +345,7 @@ describe('scanCar', () => {
         const resp = req === '10C0' ? '50C0' : req === '2180' ? UCH : req === '17FF00' ? '5700' : '';
         return resp ? { st: 'ok', resp } : null;
       },
+      lockSigns: async () => null,
       status: async () => ({ link: true, armed: false, armLeftS: 0, standing: true, holder: '' }),
       arm: async () => {},
     });

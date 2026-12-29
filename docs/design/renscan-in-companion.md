@@ -36,6 +36,9 @@ text below differs:
   request for the codes of a block whose file has none (the UCH). The page
   shows every code the block gave, in its base or not
   (`src/diag/session.ts`, `readFaults`).
+- Contract 7: `lockSigns(id)`, the steering lock's eight signs for the UCH's
+  faults page (`diag/LockSigns.kt`). The reply they come in (`21 AA`) holds a key
+  secret: the app cuts the signs out in `MoDiagPort`, the page gets only them.
 - `android/renscan` is the tab only: the ELM link and its ISO-TP, the BLE /
   TCP / Web Serial transports with the Capacitor packages, the terminal, the
   adapter settings, the log upload and the stored copy of the base are

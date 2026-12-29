@@ -28,9 +28,17 @@ export interface Outcome {
   nrc?: string;
 }
 
+/** The steering lock's signs (the app's LockSigns.kt). No `signs`: a reply of a length DDT does not know. */
+export interface LockSigns {
+  length: number;
+  signs?: { name: string; on: boolean }[];
+}
+
 /** The way to the board. `request` throws BoardRefused for a refusal; null: no answer at all. */
 export interface BoardPort {
   request(tx: string, req: string, timeoutMs: number): Promise<Outcome | null>;
+  /** null: the block did not answer, or refused. */
+  lockSigns(): Promise<LockSigns | null>;
   status(): Promise<BoardStatus>;
   /** Arm writes and clears for 10 minutes (refused with obd_moving unless standing). */
   arm(): Promise<void>;
@@ -50,6 +58,7 @@ export const BOARD_REFUSALS: Record<string, string> = {
   obd_key_off: 'запалювання вимкнено: увімкни його',
   obd_fault: 'на платі MegaOpen зафіксовано помилку шини CAN',
   obd_tx: 'CAN-контролер плати MegaOpen не готовий',
+  old_board: 'онови плату MegaOpen: стара записує цю відповідь разом із секретами ключа',
   write_off: 'у цій версії застосунок записів і таких скидань не надсилає',
 };
 
@@ -234,6 +243,29 @@ export class BoardLink implements DiagLink {
     return this.enqueue(b, req, opts, null);
   }
 
+  /** The steering lock's signs of the open block (the UCH), in the queue and the session of its other reads. */
+  lockSigns(): Promise<LockSigns | null> {
+    const b = this.opened();
+    const run = async () => {
+      await this.awake(b);
+      try {
+        return await this.port.lockSigns();
+      } finally {
+        b.last = performance.now();
+      }
+    };
+    const p = this.queue.then(run, run);
+    this.queue = p.catch(() => {});
+    return p;
+  }
+
+  /** Keep the session alive after a silence (pyren: 4 s), and open it again after a reset. */
+  private async awake(b: Block, req = ''): Promise<void> {
+    if (b.session && req !== b.session && b.last && (b.reopen || performance.now() - b.last > 4000)) {
+      if ((await this.exchange(b, b.session)).startsWith('50')) b.reopen = false;
+    }
+  }
+
   private enqueue(b: Block, req: string, opts: Ask, op: Op | null): Promise<string> {
     const run = () => this.requestNow(b, req, opts, op);
     const p = this.queue.then(run, run);
@@ -257,11 +289,8 @@ export class BoardLink implements DiagLink {
     const wait = b.last + b.nextDelay - performance.now();
     if (wait > 0) await sleep(wait);
     stop();
-    // Keep the session alive after a silence (pyren: 4 s), and open it again after a reset.
-    if (b.session && req !== b.session && b.last && (b.reopen || performance.now() - b.last > 4000)) {
-      if ((await this.exchange(b, b.session)).startsWith('50')) b.reopen = false;
-      stop();
-    }
+    await this.awake(b, req);
+    stop();
 
     const isRead = READ_SERVICES.includes(req.slice(0, 2));
     let rsp = '';

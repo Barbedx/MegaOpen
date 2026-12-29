@@ -112,7 +112,7 @@ describe('what may leave', () => {
 
   it('the link sends none of the rest, also from inside a write; reads and the three go', async () => {
     const sent: string[] = [];
-    const port: BoardPort = { request: async (_t, r) => (sent.push(r), { st: 'ok', resp: `${(parseInt(r.slice(0, 2), 16) + 0x40).toString(16)}${r.slice(2)}` }), status: async () => ({ link: true, armed: true, armLeftS: 1, standing: true, holder: '' }), arm: async () => {} };
+    const port: BoardPort = { request: async (_t, r) => (sent.push(r), { st: 'ok', resp: `${(parseInt(r.slice(0, 2), 16) + 0x40).toString(16)}${r.slice(2)}` }), lockSigns: async () => null, status: async () => ({ link: true, armed: true, armLeftS: 1, standing: true, holder: '' }), arm: async () => {} };
     for (const [, tx, dst] of OWN) {
       const link = new BoardLink(port);
       await link.openCan({ dst, tx, rx: '7E8', brp: '0' });
@@ -129,7 +129,7 @@ describe('what may leave', () => {
 
   it('a command that is off does not start, whoever calls it', async () => {
     const sent: string[] = [];
-    const port: BoardPort = { request: async (_t, r) => (sent.push(r), { st: 'ok', resp: '' }), status: async () => ({ link: true, armed: true, armLeftS: 1, standing: true, holder: '' }), arm: async () => {} };
+    const port: BoardPort = { request: async (_t, r) => (sent.push(r), { st: 'ok', resp: '' }), lockSigns: async () => null, status: async () => ({ link: true, armed: true, armLeftS: 1, standing: true, holder: '' }), arm: async () => {} };
     for (const [n, tx, dst] of OWN) {
       const d = await loadEcuDef(pack, index.ecus[n], {}, nodeXml);
       const link = new BoardLink(port);

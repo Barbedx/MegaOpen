@@ -117,6 +117,7 @@ describe('a test longer than a hundred answers', () => {
         polls++;
         return { st: 'ok', resp: sv.repeatRepeat[0] };
       },
+      lockSigns: async () => null,
       status: async () => ({ link: true, armed: true, armLeftS: 1, standing: true, holder: '' }),
       arm: async () => {},
     };

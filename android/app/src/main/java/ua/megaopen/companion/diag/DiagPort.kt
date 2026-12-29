@@ -39,15 +39,18 @@ fun interface DiagPort {
  * The app's one diagnostic port (decision 9): DIAG_REQ on the session that is up, the reply's
  * DIAG_RESP frames put together. Strictly one request in flight (§10: the board refuses a second
  * with `obd_busy`): every caller (the poller, the «Діагностика» page) waits its turn on one lock.
- * The UCH's key secrets ([KeySecrets]) are refused here, for every caller, before the link.
+ * The UCH's key secrets ([KeySecrets]) are refused here, for every caller, before the link; of one of
+ * them the steering lock's signs are read ([LockSigns.REQ]), cut out here, the rest of the reply wiped.
  * [session] the session that is up now, or null.
  */
 class MoDiagPort(private val session: () -> LinkSession?) : DiagPort {
     private val lock = Mutex()
 
     override suspend fun request(r: DiagReq): DiagReply = lock.withLock {
-        if (KeySecrets.read(r.tx, r.bytes)) return@withLock DiagReply.Refused(0, KeySecrets.REFUSED)
+        val lock = r === LockSigns.REQ
+        if (!lock && KeySecrets.read(r.tx, r.bytes)) return@withLock DiagReply.Refused(0, KeySecrets.REFUSED)
         val s = session() ?: return@withLock DiagReply.Lost("no_link")
+        if (lock && !LockSigns.boardMasks(s.hello?.optString("fw").orEmpty())) return@withLock DiagReply.Refused(0, LockSigns.OLD_BOARD)
         val asm = Mo.DiagAsm()
         var out: DiagReply = DiagReply.Bad
         try {
@@ -59,8 +62,8 @@ class MoDiagPort(private val session: () -> LinkSession?) : DiagPort {
                         true
                     }
                     Frames.DIAG_RESP -> {
-                        val d = asm.take(f.payload, f.fin)
-                        if (d != null) out = reply(d)
+                        val d = try { asm.take(f.payload, f.fin) } finally { if (lock) f.payload.fill(0) }
+                        if (d != null) out = reply(d).let { if (lock && it is DiagReply.Ok) signs(it) else it }
                         d != null
                     }
                     else -> false
@@ -75,6 +78,8 @@ class MoDiagPort(private val session: () -> LinkSession?) : DiagPort {
             DiagReply.Bad
         } catch (e: IOException) {
             DiagReply.Lost(e.message ?: "io")
+        } finally {
+            if (lock) asm.wipe()
         }
     }
 
@@ -84,6 +89,8 @@ class MoDiagPort(private val session: () -> LinkSession?) : DiagPort {
          * "response pending" (5 s after the last `78`), and the link's slack.
          */
         fun answerMs(timeoutMs: Int): Long = (if (timeoutMs == 0) 1000L else timeoutMs.toLong()) + 7_000L
+
+        private fun signs(raw: DiagReply.Ok): DiagReply = LockSigns.cut(raw.bytes)?.let { DiagReply.Ok(it, raw.respId) } ?: DiagReply.Bad
 
         fun reply(d: Mo.DiagResp): DiagReply = when (d.status) {
             Mo.DIAG_OK -> DiagReply.Ok(d.bytes, d.respId)

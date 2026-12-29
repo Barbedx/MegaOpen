@@ -17,6 +17,7 @@ import ua.megaopen.companion.ddt.DdtDecode
 import ua.megaopen.companion.ddt.WatchRow
 import ua.megaopen.companion.diag.CarFile
 import ua.megaopen.companion.diag.DiagPort
+import ua.megaopen.companion.diag.LockSigns
 import ua.megaopen.companion.link.Frames
 import ua.megaopen.companion.link.LinkSession
 import ua.megaopen.companion.link.Mo
@@ -217,6 +218,15 @@ class Poller(
         }
         for (c in sched.clients) if (c is BlockClient) c.onDenied = { q -> say("poll: ${c.id}: \"$q\" of the car file's flags is not a 21 xx read: never asked") }
         for (c in sched.clients) if (c is BlockClient) c.onFreeze = { code, hex -> say("poll: ${c.id} freeze frame of $code: $hex") }
+        for (c in sched.clients) if (c is BlockClient && c.def.lock) {
+            var last = ""
+            c.onLock = { cut, why, there ->
+                // with the code or without it: said when either changes
+                val t = LockSigns.line(cut, why) + if (there) "; ${LockSigns.CODE} there" else "; no ${LockSigns.CODE}"
+                if (t != last) say("poll: ${c.id} $t")
+                last = t
+            }
+        }
     }
 
     /** The other blocks' codes, each block's last read by its source's id; a block not read since the link's start is not in it. */

@@ -8,6 +8,7 @@ import ua.megaopen.companion.diag.CarFile
 import ua.megaopen.companion.diag.DiagReply
 import ua.megaopen.companion.diag.DiagReq
 import ua.megaopen.companion.diag.FaultWords
+import ua.megaopen.companion.diag.LockSigns
 import java.text.Normalizer
 
 /**
@@ -742,6 +743,10 @@ class BlockClient(
     /** The pass's positive replies to [Blocks.Def.more], and why the others gave none. */
     val more = LinkedHashMap<String, ByteArray>()
     val missed = LinkedHashMap<String, String>()
+    /** The steering lock's signs were asked ([Blocks.Def.lock]): the port's cut reply, or null and why; whether the block's list has [LockSigns.CODE]. */
+    var onLock: (ByteArray?, String, Boolean) -> Unit = { _, _, _ -> }
+    /** They are asked with the next codes whatever those say: the first pass, and the one after the code went. */
+    private var lockDue = true
     private val moreWant = ArrayDeque<String>()
     private var moreOut: DiagReq? = null
     /** The read that answered "not in this session": asked once more, in one. */
@@ -815,6 +820,7 @@ class BlockClient(
         armed = false
         freezeWant.clear(); freezeOut = null; freezeAsked.clear(); reads = 0
         moreWant.clear(); moreOut = null; flagsOver()
+        lockDue = true
         engine?.reset()
     }
 
@@ -864,7 +870,7 @@ class BlockClient(
     private fun moreDone(r: DiagReply, now: Long) {
         val m = moreWant.removeFirst()
         val b = replyTo(r, m.substring(0, 2).toInt(16), m.substring(2, 4).toInt(16))
-        if (b != null) more[m] = b else missed[m] = why(r)
+        if (m == LockSigns.HEX) onLock(b, why(r), lockDue) else if (b != null) more[m] = b else missed[m] = why(r)
         moreOut = null
         passEnd(now)
     }
@@ -884,7 +890,8 @@ class BlockClient(
         moreOut?.let { return it }
         moreWant.firstOrNull()?.let { m ->
             if (!opened && (m == moreAgain || inSession(m))) return open
-            return DiagReq(def.tx, ua.megaopen.companion.diag.ObdReq.hexBytes(m)!!).also { moreOut = it }
+            val q = if (m == LockSigns.HEX) LockSigns.REQ else DiagReq(def.tx, ua.megaopen.companion.diag.ObdReq.hexBytes(m)!!)
+            return q.also { moreOut = it }
         }
         // the identities' switch is read each time: switched on, the 21 80 is asked at the next turn
         return if (identDone || !idsOk()) flagReq() ?: codesReq else ident
@@ -998,6 +1005,11 @@ class BlockClient(
             reads++
             more.clear(); missed.clear(); moreAgain = ""
             moreWant.clear(); moreWant.addAll(def.more)
+            if (def.lock) {
+                val there = LockSigns.CODE in read
+                if (there || lockDue) moreWant.addLast(LockSigns.HEX)
+                lockDue = there
+            }
             // the freeze frames and the block's own reads in this pass, the next pass an interval after them
             nextAt = now
             passEnd(now)

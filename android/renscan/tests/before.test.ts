@@ -36,6 +36,7 @@ function engine() {
       if (req === '21A2') { const b = Array<number>(40).fill(0); b[0] = 0x61; b[1] = 0xa2; b[5] = low; return { st: 'ok', resp: b.map((x) => x.toString(16).padStart(2, '0')).join('') }; }
       return null;
     },
+    lockSigns: async () => null,
     status: async () => ({ link: true, armed: true, armLeftS: 1, standing: true, holder: '' }),
     arm: async () => {},
   };
@@ -81,6 +82,7 @@ function memory(cells: Record<string, string>, on: (req: string) => string | und
       if (req.startsWith('3B')) { cells[id] = req.slice(4); return { st: 'ok', resp: `7B${id}` }; }
       return req.startsWith('21') && cells[id] !== undefined ? { st: 'ok', resp: `61${id}${cells[id]}` } : { st: 'negative', resp: `7F${req.slice(0, 2)}12` };
     },
+    lockSigns: async () => null,
     status: async () => ({ link: true, armed: true, armLeftS: 1, standing: true, holder: '' }),
     arm: async () => {},
   };

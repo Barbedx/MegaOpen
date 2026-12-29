@@ -63,9 +63,9 @@ beforeAll(async () => {
   }) as unknown as typeof fetch;
   const nothing = () => {};
   window.MODiag = {
-    version: () => 6, theme: () => '{}', loadCar: () => '[]', saveCar: nothing, log: nothing, nav: nothing, scan: nothing, kick: nothing,
+    version: () => 7, theme: () => '{}', loadCar: () => '[]', saveCar: nothing, log: nothing, nav: nothing, scan: nothing, kick: nothing,
     commands: () => true, target: () => '', watched: () => '[]', codes: () => '[]', codesRequest: () => '', watch: () => '{}', unwatch: () => false,
-    status: () => JSON.stringify({ link: true, armed: true, armLeftS: 600, standing: true, holder: '' }),
+    lockSigns: nothing, status: () => JSON.stringify({ link: true, armed: true, armLeftS: 600, standing: true, holder: '' }),
     arm: nothing,
     loadKept: () => disk,
     saveKept: (json: string) => room && ((disk = json), events.push('copy'), true),

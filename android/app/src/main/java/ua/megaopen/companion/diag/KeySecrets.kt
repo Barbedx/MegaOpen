@@ -15,7 +15,8 @@ package ua.megaopen.companion.diag
  * board's CAN ring, the tablet's copy of it and the cloud, and no filter on the text helps
  * there. [MoDiagPort] refuses them for every caller (the poller, «Діагностика»,
  * RenScan). The same bytes to another ECU are other reads (the engine's `21AA` is its throttle
- * curve, the climate's `210A`-`210C` its configuration) and go. Pure: KeySecretsTest.
+ * curve, the climate's `210A`-`210C` its configuration) and go. One exception (owner, 2026-12-29):
+ * the steering lock's signs of `21AA`, cut out in the port ([LockSigns]). Pure: KeySecretsTest.
  */
 object KeySecrets {
     const val UCH_TX = 0x745

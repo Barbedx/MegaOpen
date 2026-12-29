@@ -9,8 +9,9 @@ import type { MODiag } from './transport/companionBridge';
 if (import.meta.env.DEV && !window.MODiag) {
   const watched: Record<string, unknown>[] = [];
   const bridge: MODiag = {
-    version: () => 6,
+    version: () => 7,
     request: (id) => setTimeout(() => window.__moDiag?.(id, '{"st":"lost","code":"no_link"}')),
+    lockSigns: (id) => setTimeout(() => window.__moDiag?.(id, '{"st":"lost","code":"no_link"}')),
     arm: (id) => setTimeout(() => window.__moDiag?.(id, '{"st":"lost","code":"no_link"}')),
     status: () => '{"link":false,"armed":false,"armLeftS":0,"standing":true,"holder":""}',
     scan: () => {},

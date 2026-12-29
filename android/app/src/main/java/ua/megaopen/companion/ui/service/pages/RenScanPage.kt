@@ -133,6 +133,11 @@ private class Bridge(
     }
 
     @JavascriptInterface
+    fun lockSigns(id: Int) {
+        io.launch { answer(id, host.lockSigns()) }
+    }
+
+    @JavascriptInterface
     fun arm(id: Int) {
         io.launch { answer(id, host.arm()) }
     }

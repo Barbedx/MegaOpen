@@ -20,6 +20,7 @@ function fakeBoard(ecu: (req: string, tx: string, timeoutMs: number) => Answer, 
       if (a && 'refuse' in a) throw new BoardRefused(a.refuse);
       return a;
     },
+    lockSigns: async () => null,
     async status() {
       return opts.status ?? STATUS;
     },
@@ -184,6 +185,7 @@ function fakeBridge(answer: (what: string, tx: string, hex: string) => Record<st
     version: () => BRIDGE_VERSION,
     request: (id, tx, hex) => reply(id, 'request', tx, hex),
     arm: (id) => reply(id, 'arm'),
+    lockSigns: (id) => reply(id, 'lockSigns'),
     status: () => JSON.stringify({ ...STATUS, holder: 'elm' }),
     scan: () => {},
     kick: () => {},
@@ -237,6 +239,28 @@ describe('the Companion bridge', () => {
     await p;
     expect(got).toBeNull();
     b.host.__moDiag!(1, '{"st":"ok","resp":"6180"}');
+  });
+
+  it('carries the lock\'s signs, and says when there are none to show', async () => {
+    const signs = [{ name: 'a', on: true }, { name: 'b', on: false }];
+    const b = fakeBridge(() => ({ st: 'ok', length: 26, signs }));
+    expect(await b.port.lockSigns()).toEqual({ length: 26, signs });
+    expect(b.seen).toEqual(['lockSigns']);
+    expect(await fakeBridge(() => ({ st: 'ok', length: 30 })).port.lockSigns()).toEqual({ length: 30, signs: undefined });
+    expect(await fakeBridge(() => ({ st: 'timeout' })).port.lockSigns()).toBeNull();
+    await expect(fakeBridge(() => ({ st: 'refused', code: 'old_board' })).port.lockSigns()).rejects.toThrow('онови плату');
+  });
+
+  it('asks the lock\'s signs in the block\'s queue and wakes its session first', async () => {
+    const order: string[] = [];
+    const b = fakeBoard((r) => (order.push(r), ok(r === '10C0' ? '50C0' : `61${r.slice(2)}`)));
+    b.port.lockSigns = async () => (order.push('lock'), { length: 26, signs: [] });
+    const link = await open(b.port);
+    await link.startSession('10C0');
+    const now = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 5000);
+    await Promise.all([link.lockSigns(), link.request('2180')]);
+    now.mockRestore();
+    expect(order).toEqual(['10C0', '10C0', 'lock', '2180']);
   });
 
   it('reads the status and arms', async () => {
