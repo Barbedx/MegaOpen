@@ -155,7 +155,8 @@ object Blocks {
         val more: List<String> = emptyList(),
         /**
          * The UCH: the steering lock's signs ([ua.megaopen.companion.diag.LockSigns]) are asked after its codes,
-         * once a link session, in each pass with the code they may stand behind, and once when that is gone.
+         * once a link session, in each pass with the code they may stand behind, and once when that is gone
+         * (a read that fails is asked again in the next passes, [BlockClient.LOCK_TRIES] in all).
          */
         val lock: Boolean = false,
     ) {

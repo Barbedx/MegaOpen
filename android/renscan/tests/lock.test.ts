@@ -76,6 +76,18 @@ it('says which signs are there, first, as a guess and not a verdict', async () =
   expect(text).toContain('9500');
 });
 
+it('names 9500 only when the block\'s list has it', async () => {
+  lock = signs(6);
+  for (const list of ['5700', '570195012F']) {
+    codes = list;
+    const text = await faults();
+    expect(text).toContain('Є ознак: 1 із 8.');
+    expect(text).not.toContain('Можлива причина');
+  }
+  codes = '570195004F'; // stored
+  expect(await faults()).toContain('Можлива причина коду 9500.');
+});
+
 it('is there with no faults too, and none of the signs is no verdict either', async () => {
   lock = signs();
   const text = await faults();

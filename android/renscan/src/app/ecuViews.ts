@@ -454,7 +454,7 @@ function faultsView(ctx: EcuCtx): View {
       else root.append(...[armRow([{ el: clear }])].filter((x) => x !== null));
       if (warning) root.append(h('div', { class: 'error' }, warning));
       if (withheld.length > 0) root.append(h('p', { class: 'muted small' }, `Не визначаємо: ${withheld.join(', ')}. У тій самій відповіді блока секрети ключа.`));
-      const lock = conn.board && !session.link.demo && ctx.ecu.tx === UCH_TX ? [lockSignsBox(conn.board)] : [];
+      const lock = conn.board && !session.link.demo && ctx.ecu.tx === UCH_TX ? [lockSignsBox(conn.board, list)] : [];
       if (hits.length === 0) {
         if (!warning) root.append(h('p', { class: 'ok' }, 'Несправностей немає.'));
         root.append(...lock);
@@ -481,12 +481,14 @@ function faultsView(ctx: EcuCtx): View {
 }
 
 const UCH_TX = '745';
+const LOCK_CODE = '9500';
 
 /**
  * The steering lock's signs under the UCH's faults (the app's LockSigns.kt): what may stand behind 9500, its one
  * code for all the flags. Read after the faults, so a lock that does not answer costs them nothing.
  */
-function lockSignsBox(board: BoardLink): HTMLElement {
+function lockSignsBox(board: BoardLink, list: FaultList): HTMLElement {
+  const there = list.hits.some((x) => x.fault.code === LOCK_CODE) || list.same.some((x) => x.startsWith(LOCK_CODE));
   const box = h('div', {}, h('h3', {}, 'Замок керма'), h('p', { class: 'muted' }, 'Читаю ознаки замка…'));
   const show = (...rows: HTMLElement[]) => box.replaceChildren(h('h3', {}, 'Замок керма'), ...rows);
   board.lockSigns().then((r) => {
@@ -494,7 +496,7 @@ function lockSignsBox(board: BoardLink): HTMLElement {
     if (!r.signs) return show(h('p', { class: 'muted' }, `Ознаки не розібрано: відповідь блока має ${r.length} байтів, а за DDT їх 26.`));
     const on = r.signs.filter((s) => s.on).length;
     show(
-      h('p', {}, on ? `Є ознак: ${on} із ${r.signs.length}. Можлива причина коду 9500.` : `Жодної з ${r.signs.length} ознак зараз немає.`),
+      h('p', {}, on ? `Є ознак: ${on} із ${r.signs.length}.${there ? ` Можлива причина коду ${LOCK_CODE}.` : ''}` : `Жодної з ${r.signs.length} ознак зараз немає.`),
       h('div', { class: 'list' }, ...[...r.signs].sort((a, b) => Number(b.on) - Number(a.on)).map((s) =>
         h('div', { class: 'item' }, h('span', { class: 'grow' }, s.name), h('span', { class: `chip ${s.on ? 'bad' : ''}` }, s.on ? 'Є' : 'НЕМАЄ')))),
       h('p', { class: 'muted small' }, 'Не підтверджено: місця ознак узято з DDT (UCH_84_J84_05_00), точного файлу для прошивки цього блока немає. Це підказка, а не діагноз.'));

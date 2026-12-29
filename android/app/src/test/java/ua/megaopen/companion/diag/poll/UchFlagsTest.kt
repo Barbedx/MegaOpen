@@ -110,6 +110,29 @@ class UchFlagsTest {
         assertEquals(listOf("none of 8 false", "voltage out of limits true", "not read, " + PollClient.whyOf(DiagReply.Negative(0x12)) + " true", "none of 8 false"), told)
         c.reset(400_000)
         assertTrue(asks("5700", "61AA1A00", 400_000))
+
+        // not given: asked again in the next passes, three in all, and then left alone
+        fun passes(from: Long, n: Int, list: String, lock: String?) = (0 until n).map { asks(list, lock, from + it * 60_000L) }
+        c.reset(500_000)
+        assertEquals(listOf(true, true, true, false, false, false), passes(500_000, 6, "5700", null))
+        // the code comes: asked in every pass, given or not; it goes: three tries again
+        assertEquals(List(5) { true }, passes(900_000, 5, "570195002F", null))
+        assertEquals(listOf(true, true, true, false), passes(1_200_000, 4, "5700", null))
+        // given at the second try: over
+        c.reset(1_500_000)
+        assertTrue(asks("5700", null, 1_500_000))
+        assertEquals(listOf(true, false, false), passes(1_560_000, 3, "5700", "61AA1A00"))
+        assertEquals("live", c.state)
+    }
+
+    /** A silent `21AA`: within a pass one more try after a `10 C0`, never a stream of them; the codes go on. */
+    @Test fun aLockThatIsSilentIsNoStreamOfRequests() {
+        val c = client()
+        val none = cases.first { it.name == "nothing" }.replies - "21AA"
+        val asked = (0 until 10).map { p -> pass(c, none, p * 60_000L).count { it == "21AA" } }
+        assertTrue("$asked", asked.take(BlockClient.LOCK_TRIES).all { it in 1..2 } && asked.drop(BlockClient.LOCK_TRIES).all { it == 0 })
+        assertEquals(10, c.reads)
+        assertEquals("live", c.state)
     }
 
     /** One read that fails keeps what it could have told; the block's silence keeps the last faults, but no "0". */

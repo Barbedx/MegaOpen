@@ -747,6 +747,9 @@ class BlockClient(
     var onLock: (ByteArray?, String, Boolean) -> Unit = { _, _, _ -> }
     /** They are asked with the next codes whatever those say: the first pass, and the one after the code went. */
     private var lockDue = true
+    /** The last list has [LockSigns.CODE]; the signs' reads that failed without it since ([LOCK_TRIES] at most). */
+    private var lockThere = false
+    private var lockFails = 0
     private val moreWant = ArrayDeque<String>()
     private var moreOut: DiagReq? = null
     /** The read that answered "not in this session": asked once more, in one. */
@@ -820,7 +823,7 @@ class BlockClient(
         armed = false
         freezeWant.clear(); freezeOut = null; freezeAsked.clear(); reads = 0
         moreWant.clear(); moreOut = null; flagsOver()
-        lockDue = true
+        lockDue = true; lockThere = false; lockFails = 0
         engine?.reset()
     }
 
@@ -870,7 +873,11 @@ class BlockClient(
     private fun moreDone(r: DiagReply, now: Long) {
         val m = moreWant.removeFirst()
         val b = replyTo(r, m.substring(0, 2).toInt(16), m.substring(2, 4).toInt(16))
-        if (m == LockSigns.HEX) onLock(b, why(r), lockDue) else if (b != null) more[m] = b else missed[m] = why(r)
+        if (m == LockSigns.HEX) {
+            // due until read; without the code a block that does not give them is asked in a few passes, not in all
+            if (b != null || !lockThere && ++lockFails >= LOCK_TRIES) lockDue = lockThere
+            onLock(b, why(r), lockThere)
+        } else if (b != null) more[m] = b else missed[m] = why(r)
         moreOut = null
         passEnd(now)
     }
@@ -1006,9 +1013,9 @@ class BlockClient(
             more.clear(); missed.clear(); moreAgain = ""
             moreWant.clear(); moreWant.addAll(def.more)
             if (def.lock) {
-                val there = LockSigns.CODE in read
-                if (there || lockDue) moreWant.addLast(LockSigns.HEX)
-                lockDue = there
+                lockThere = LockSigns.CODE in read
+                if (lockThere) { lockDue = true; lockFails = 0 }
+                if (lockDue) moreWant.addLast(LockSigns.HEX)
             }
             // the freeze frames and the block's own reads in this pass, the next pass an interval after them
             nextAt = now
@@ -1082,6 +1089,8 @@ class BlockClient(
         const val EVENT_RETRY_MS = 15_000L
         /** A try outside the session at least once in this many passes ([sesOver]). */
         const val SES_MAX = 16
+        /** The lock's signs without [LockSigns.CODE]: passes that ask them at most while they are not given. */
+        const val LOCK_TRIES = 3
         /** Freeze frames asked in one pass at most. */
         const val FREEZE_MAX = 3
     }
