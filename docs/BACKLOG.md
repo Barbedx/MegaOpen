@@ -25,6 +25,31 @@ where.
   `AppSync.send` calls `Cloud.put` with no sha; `GitHub.put` asks for the present sha itself, and asks again after a 409, so the edit is
   overwritten with no word. Read in the code, not seen. `BoardSync` does it with `Cloud.replace` (only over the copy read, else merge again);
   the same would do here, but AppSync has no merge by key: it needs C8 decided too (`docs/web-diag/BACKLOG.md`).
+- **2026-12-30 (#744): the head unit's brightness by the dash rheostat and by day: possible, but «Screen by dash» as it is does not fit this car.** Read only: `hu-851907` and `mo-4580`
+  (`can-*` 2026-12-24 .. 12-29), DUDUOS 260929. Bytes below count from 0.
+  - **Proven, what the screen does now.** Android's `screen_brightness` runs over 1..255 on this unit (`hu-*` `settings set` lines), so the 155 of `MsBrightness.kt`'s comment (the default
+    `S2`/`U2` in `u0/b.java`; the platforms override it to 0, 50, ...) is not its floor. The level goes by `car_mode`, which follows the position lamps about 1 s later, by day too (12-27 12:22, 13:51).
+    Lamps off: 232 (91 %) since 12-24, 255 before. Lamps on: 255 on 12-27, dragged down to 1 on 12-28 16:11:04, 1 in every drive since. So at night the setting is already at its bottom.
+  - **Probable, why «dim by day»:** the lamps on by day give the night level, now 1; lamps off give 232, not 255. No daytime log after 12-28 16:47, so not seen.
+  - **DUDU's own means** (strings of `com.dudu.autoui`, its code is packed): «Надзвичайно темний режим» (`a7h`, with a brightness `a7i` and a link to the night mode `a7j`) and «Регулювання струму
+    підсвічування» (`dr5`: the minimum current sets the darkest screen, not under 30, flicker or black; the maximum the brightest, not over 75, burns the panel). The second is the backlight itself.
+    The first is probably Android's Extra Dim, a darker picture on the same backlight: `reduce_bright_colors_activated` is written 2-4 ms from the brightness when the mode flips. Its value is refused to
+    the app. An app needs WRITE_SECURE_SETTINGS for it (adb or a system signature); where the current is stored was not found (nothing in system, system_ext, product, `com.syu.ms`).
+  - **Proven, the rheostat:** `0x645` b1. Steady values only about 0x31-0x35 (12-24 16:15 .. 12-27 14 h) and 0xF1-0xF6 (since), noise ±2 with the knob still; the turn of 12-24 16:15:19 passes
+    15..243 in 100 ms frames, so it is continuous, not steps. Each lamp switch-on fades from the top to the set value in 1-2 s. b2 (`DashBacklightDayMax`) is 0xFF in all 6690 records.
+    `signal-glossary.md` still calls the row a hypothesis; it was confirmed on 2026-10-25.
+  - **«Screen by dash» (`huBright`)** is in board 2.1.1 and the app has its switch (Settings › Board › «Екран ГУ за реостатом приладів»). Never ran in the car: no `bright:` line in any `mo-4580` or
+    `hu-851907` log; `config/settings.json` says false (stale, 2026-12-14). Turned on as is, by the code and the values above:
+    (1) the knob is at the top now, 0xF4 -> 96 % -> 245 of 255 at night (gain 20 % would give 19 %);
+    (2) `HuBright::level` gives `huBrightMax` for 0xFF, so one Max serves both the day and the night top, and auto dipped beams with the dash unlit (0x60D b0 = 02, 12-25 15:28:56) give full brightness at night;
+    (3) about 3 s after each lamp switch something, probably the launcher («Яскравість слідує за світлом»), writes its own 1 or 232; the board does not send a level twice (`_brSent`) and `com.syu.ms`
+    drops an equal one (`u0/d.java` R/T), so the launcher's stays until the knob moves.
+    The app has no WRITE_SETTINGS either; `com.syu.ms`'s toolkit needs no permission.
+  - **By day:** the setting's ceiling is 255; past it only the maximum current. Light outside: the climate's sun sensor (`21 C1` byte 10 (from 1), x3 W/m², read by the app) and 0x35D b5 (0 at night, up to 54
+    on 12-27, 0 much of that day too, so not enough alone). Auto dipped beams and the time are the fallback. The head unit's own light sensor: not found, not proven absent.
+  - **Proposed, app only:** Companion holds the level itself: night = the knob over its own range, day (by the sun, not by the lamps) = 100 %, its own day and night limits, sent again after each `car_mode`
+    or foreign `screen_brightness` change. The board already gives `0x645` through `/api/live`, no firmware needed. First the minimum current in the car: no app goes darker than that.
+
 - **2026-12-30 (#741): `accel_long` (0x2A0) cannot show a slope: it is computed, not measured.** The X84 matrix names it «Accélération longitudinale calculée» (`v84.05.json`,
   `Vehicle_Dynamic`). In the car: 0 in all 71 stands; over 8928 points of driving `accel_long` = 1.0 × dv/dt + 0.015 (±0.13) × g × the road's grade by GPS altitude (an accelerometer gives 1).
   `accel_lat` is a real sensor (DDT `Esp_X84_Phase_2_v4`, `21 0A`, has its learnt offset): in stands 0.008..0.088 g, noise 0.005 g; driving, `accel_lat` − v × yaw keeps 0.026 g (1.5°) of scatter,
@@ -4678,3 +4703,7 @@ starts after them. Newest at the bottom.
   0x2A0 and 0x354; every fourth CAN file of all boots and captures, only for 0x75E. `hu-851907`: the GPS tracks of 2026-12-20 .. 12-29. Not read: the logs themselves. The next general review is not moved by this one.
 - **2026-12-31 (the evaporator, form #743)**. `mo-4580`, `boot-02153` .. `boot-02244` (16-30.12), `can-*.bin` only, ids 0x374, 0x551, 0x625, 0x744, 0x764.
   Not read: the text logs, the other ids. Finding: the 2026-12-31 entry on `clim_evap` above. Next review of this question: a drive in warm weather with the A/C on.
+- **2026-12-30 (#744, the head unit's brightness)** (repo at the push of 2026-12-29 22:18). `mo-4580` `boot-02206`
+  (from `can-000212`) .. `boot-02238`: ids 0x645, 0x625, 0x60D, 0x35D only; `hu-851907` 2026-12-20 .. 12-29: the
+  `settings set` lines of brightness and day/night only; both searched whole for `bright:` (none). Not read: the rest.
+  Next review of the brightness: drives after 2026-12-29 22:18, by day first.
