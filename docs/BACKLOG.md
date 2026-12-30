@@ -17,6 +17,15 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-30 (#741): `accel_long` (0x2A0) cannot show a slope: it is computed, not measured.** The X84 matrix names it «Accélération longitudinale calculée» (`v84.05.json`,
+  `Vehicle_Dynamic`). In the car: 0 in all 71 stands; over 8928 points of driving `accel_long` = 1.0 × dv/dt + 0.015 (±0.13) × g × the road's grade by GPS altitude (an accelerometer gives 1).
+  `accel_lat` is a real sensor (DDT `Esp_X84_Phase_2_v4`, `21 0A`, has its learnt offset): in stands 0.008..0.088 g, noise 0.005 g; driving, `accel_lat` − v × yaw keeps 0.026 g (1.5°) of scatter,
+  median +0.056 g on a straight. Its sign for a tilt (+ = the right side lower) and its zero are not checked in the car.
+- **2026-12-30 (#741): the car's own tilt angles are on 0x75E, which this car does not send.** «Inclinaison véhicule en pente / en dévers» come from the electric parking brake; no 0x75E in 1143
+  capture files of `mo-4580` read (every fourth of `boot-*` and `cap/`), and the DDT4all scan of 2026-06-14 lists no such ECU.
+- **2026-12-30 (#741): does the DUDU7 have an accelerometer? Not known.** `com.syu.ms` 260929 has code for Android's accelerometer, gravity and gyroscope (`x0/e.java`; `g/m.java` starts it with no
+  check that the chip is there), and the launcher has a widget «Гіроскоп». No `dumpsys sensorservice` or sensor list of the unit is kept anywhere. To check in the car.
+
 - **2026-12-29 (form #721): the steering lock's eight signs are read, to find what is behind the UCH's 9500** (`feat/uch-lock-signs`; tests only, never asked of the car). 9500 «UCH DTC unique»
   is one code for 59 signs of the UCH: 51 are in `21 14` (read; none changed when 9500 came on 23, 27, 28 and 29.12), the other 8 only in `21 AA`, beside the key secret «Code verrou _84»
   (bytes 19-20). `diag/LockSigns.kt`: one request object passes `MoDiagPort`, which cuts the reply to the signs and wipes it; any other `21 AA` is refused as before; a board under 2.0.4 (no
@@ -4648,3 +4657,5 @@ starts after them. Newest at the bottom.
   24.12 14:56:52, 27.12 20:26:47 (two bus resets, then a new address); only the link opened again on 22.12 20:01:53, 20:52:46, 22:03:13,
   24.12 15:46:06, 27.12 20:28:13. Cause of the nine not looked for. What the logs cannot tell: a hang while the head unit sleeps (the board
   loses power too), and the board's last lines before a power loss. Not read: every other tag, the CAN rings. Next: boots after 2224.
+- **2026-12-30 (tilt, #741)** (repo at `b177fcb9f`, 2026-12-29 22:18). Board `mo-4580`: the last 1100 CAN files, 2026-12-27 12:55 .. 2026-12-29 22:13 (from `boot-02212` `can-000252.bin`), only
+  0x2A0 and 0x354; every fourth CAN file of all boots and captures, only for 0x75E. `hu-851907`: the GPS tracks of 2026-12-20 .. 12-29. Not read: the logs themselves. The next general review is not moved by this one.
