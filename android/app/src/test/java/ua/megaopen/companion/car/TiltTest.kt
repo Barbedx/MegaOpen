@@ -33,7 +33,7 @@ class TiltTest {
         var kmh = 0.0
         val rnd = Random(1)
         /** [s] seconds of driving on a slope: a acceleration m/s², yaw deg/s + left, pitch + nose up, roll + right side lower. */
-        fun drive(s: Double, a: Double = 0.0, yaw: Double = 0.0, pitch: Double = 0.0, roll: Double = 0.0, reverse: Boolean = false, silent: Boolean = false) {
+        fun drive(s: Double, a: Double = 0.0, yaw: Double = 0.0, pitch: Double = 0.0, roll: Double = 0.0, reverse: Boolean = false, silent: Boolean = false, yawKnown: Boolean = true) {
             repeat((s / 0.4).toInt().coerceAtLeast(1)) {
                 val sign = if (reverse) -1 else 1
                 val v0 = kmh / 3.6
@@ -46,7 +46,7 @@ class TiltTest {
                 val u = G * cos(p) * cos(r)
                 if (!silent) repeat(6) { t.sample(mount.of(f + n(), l + n(), u + n())) }
                 ms += 400
-                t.car(ms, kmh, yaw, reverse)
+                t.car(ms, kmh, if (yawKnown) yaw else null, reverse)
             }
         }
         /** The road shakes it; a standing car is quiet. */
@@ -112,6 +112,24 @@ class TiltTest {
         // a sensor that says zeros is no gravity
         val z = Car({ _, _, _ -> Vec.ZERO }).apply { drive(6.0) }
         assertEquals(Tilt.Level.NoData, z.t.level(z.ms)); assertNull(z.at)
+    }
+
+    @Test fun aTurnWithoutTheYawRateIsNoSlope() {
+        val c = Car(upright).level()
+        c.drive(10.0, a = 2.0)
+        assertEquals(a(0, 0), c.at)
+        c.drive(2.0, yaw = 15.0, yawKnown = false)      // 72 km/h: 0.5 g, 28 degrees if taken for a slope
+        assertEquals("the angle before it stays", a(0, 0), c.at)
+        c.drive(2.0, yaw = 15.0, yawKnown = false)
+        assertNull("then there is none", c.at)
+        c.drive(4.0, yaw = 15.0)
+        assertEquals("the yaw rate is back", a(0, 0), c.at)
+        // standing it is not needed
+        val s = Car(upright)
+        s.drive(6.0, yawKnown = false)
+        assertEquals(Tilt.Level.Done, s.t.level(s.ms))
+        s.drive(12.0, pitch = 4.0, yawKnown = false)
+        assertEquals(a(4, 0), s.at)
     }
 
     @Test fun theZeroIsTakenOnlyStandingStill() {

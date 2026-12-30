@@ -114,7 +114,8 @@ void test_compiled_defaults_load_and_are_sorted()
                                 SIG_HANDBRAKE, SIG_REVERSE, SIG_BRAKE, SIG_REAR_DEFROST, SIG_REAR_DEFROST_REQ,
                                 SIG_WIPERS, SIG_FOG_FRONT, SIG_FOG_REAR, SIG_FUEL_LEVEL, SIG_AC_REQUEST,
                                 SIG_AC_COMP_UPC, SIG_CLIM_AC_SEL, SIG_OIL_LEVEL, SIG_CLIM_FAN_STATE, SIG_BATT_V,
-                                SIG_CLUTCH, SIG_NEUTRAL, SIG_REVERSE_UPC, SIG_LOCKED, SIG_BELT_DRV};
+                                SIG_CLUTCH, SIG_NEUTRAL, SIG_REVERSE_UPC, SIG_LOCKED, SIG_BELT_DRV,
+                                SIG_YAW_RATE};   // against the GPS course, 2026-12-27..29 (docs/BACKLOG.md, 2026-12-30)
     for (uint8_t i = 0; i < dec.rows(); ++i) {
         bool m = false;
         for (uint8_t s : measured) m |= dec.row(i).sig == s;

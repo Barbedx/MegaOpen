@@ -5,6 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.1.3] - 2026-12-30
+
+Companion only: the board stays on 2.1.1 (no board image in this release). In short: the car's tilt in the small picture with the car.
+
+What was checked: unit tests and the emulator with a made-up sensor (level, a climb, a descent, both sides, no data). **Not run in the car yet, and that this head unit has the sensor's chip is not confirmed**: its firmware has the driver (LSM6DSL / LSM6DSO), which does not prove the chip.
+
+### Added
+- **The car's tilt** in the launcher's slot, the portrait overview and PiP: the car from the side and from behind on its slope, the degrees under each. Drawn twice as steep as it is, the number is the true one. From the head unit's own accelerometer, less what speeding up, braking and turning do (the board's speed and yaw rate). No sensor, no readings, or moving with no yaw rate: dim and «—».
+- **«Тут рівно»** (Settings › Огляд, or a tap on the tilt): the zero, taken standing on level ground. No angle before it. The car's axes are found from the driving.
+- **In the app's log**: the head unit's sensors (name, vendor, type), whether readings come, and a tilt line a minute on the move.
+
+### Changed
+- `yaw_rate` is no longer a hypothesis: + is left, proven against the GPS course (board source only; it goes with the next board image).
+
 ## [2.1.2] - 2026-12-29
 
 Companion only: the board stays on 2.1.1 (no board image in this release). In short: what may stand behind the UCH's code 9500.

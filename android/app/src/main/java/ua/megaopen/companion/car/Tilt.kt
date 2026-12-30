@@ -49,7 +49,7 @@ class Tilt(cal: Cal = Cal()) {
     private var n = 0
     private var lastMs = 0L
     private var lastSpeed: Double? = null
-    private var lastYaw = 0.0
+    private var lastYaw: Double? = null
     private val still = ArrayDeque<Vec>()
     private var smooth: Vec? = null
     private var smoothMs = 0L
@@ -59,23 +59,28 @@ class Tilt(cal: Cal = Cal()) {
 
     fun sample(v: Vec) { sum += v; n++ }
 
-    /** The board's answer at [ms]: the speed (km/h, unsigned), the yaw rate (deg/s, + left); null: it has none. */
+    /**
+     * The board's answer at [ms]: the speed (km/h, unsigned), the yaw rate (deg/s, + left: proven against the
+     * GPS course, docs/BACKLOG.md, 2026-12-30); null: it has none. Moving with no yaw rate, a turn would look
+     * like a slope: that block is dropped, and the angle goes after [FRESH_MS].
+     */
     fun car(ms: Long, speedKmh: Double?, yawDeg: Double?, reverse: Boolean) {
         val mean = if (n > 0) sum * (1.0 / n) else null
         sum = Vec.ZERO; n = 0
         val was = lastSpeed
         val dt = (ms - lastMs) / 1000.0
         val yaw0 = lastYaw
-        lastMs = ms; lastSpeed = speedKmh; lastYaw = yawDeg ?: 0.0
+        lastMs = ms; lastSpeed = speedKmh; lastYaw = yawDeg
         if (mean == null || was == null || speedKmh == null || dt !in 0.1..2.5) { still.clear(); return }
         if (was < STANDS && speedKmh < STANDS) {
             still.addLast(mean)
             if (still.size > STILL) still.removeFirst()
         } else still.clear()
-        // a standing car does not turn, whatever the yaw sensor's own zero says
+        // a standing car does not turn, whatever the yaw sensor says or does not
+        val yaw = if (yaw0 != null && yawDeg != null) (yaw0 + yawDeg) / 2 else if (was < STANDS && speedKmh < STANDS) 0.0 else return
         val sign = if (reverse) -1 else 1
         val a = sign * (speedKmh - was) / 3.6 / dt
-        val l = sign * (speedKmh + was) / 2 / 3.6 * Math.toRadians((yaw0 + (yawDeg ?: 0.0)) / 2)
+        val l = sign * (speedKmh + was) / 2 / 3.6 * Math.toRadians(yaw)
         if (!reverse && speedKmh > LEARN_KMH && was > LEARN_KMH) {
             along.add(mean, a); across.add(mean, l)
             along.axis?.let { f -> if (far(cal.fwd, f)) cal = cal.copy(fwd = f) }

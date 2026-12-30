@@ -21,6 +21,10 @@ where.
   `Vehicle_Dynamic`). In the car: 0 in all 71 stands; over 8928 points of driving `accel_long` = 1.0 × dv/dt + 0.015 (±0.13) × g × the road's grade by GPS altitude (an accelerometer gives 1).
   `accel_lat` is a real sensor (DDT `Esp_X84_Phase_2_v4`, `21 0A`, has its learnt offset): in stands 0.008..0.088 g, noise 0.005 g; driving, `accel_lat` − v × yaw keeps 0.026 g (1.5°) of scatter,
   median +0.056 g on a straight. Its sign for a tilt (+ = the right side lower) and its zero are not checked in the car.
+- **2026-12-30 (#741): `yaw_rate` (0x2A0 b4-5) is + to the LEFT, its scale right: proven, no longer a hypothesis.** Board `mo-4580`, 2026-12-27 12:55 .. 12-29 22:13, against the GPS course of `hu-851907`
+  (`gps-*.csv`, `brg`, + clockwise): 9275 pairs of fixes, correlation −0.867, slope −0.953; of 342 turns of 10° and more between two fixes 327 have the opposite sign (178 right, 164 left). E.g. 12-27 21:33:36
+  the course +39°, the yaw integral −30°; 12-29 19:27:15 −52° and +50° (`run-20261229-192414`). The same drives also say, not changed in the decoder: 0x285 `wheel_rr` − `wheel_rl` goes with it (0.997, sign the same
+  in all 1023 points), 0x284 too (0.939), so the wheels' right and left are as named; `accel_lat` is + in a left turn (98 %).
 - **2026-12-30 (#741): the car's own tilt angles are on 0x75E, which this car does not send.** «Inclinaison véhicule en pente / en dévers» come from the electric parking brake; no 0x75E in 1143
   capture files of `mo-4580` read (every fourth of `boot-*` and `cap/`), and the DDT4all scan of 2026-06-14 lists no such ECU.
 - **2026-12-30 (#741): the DUDU7's firmware drives an accelerometer; the chip itself is not proven.** Official DUDUOS 260929 (`6318_1.zip` → `payload.bin`). In the firmware: the sensor hub's image
@@ -28,6 +32,7 @@ where.
   three device trees of `vendor_boot` (the first: UIS7870SC); the HAL is `sensors.unisoc.so`, `android.hardware.sensor.accelerometer.xml` and `.gyroscope.xml` are in vendor. `com.syu.ms` starts the sensors on the 7870 with
   no check. NOT proven: that the chip is soldered on this unit (the hub looks for it at start, `check id failed` if not; the feature files and the HAL's static list say nothing), and how the
   chip stands to the car. Companion says both in its log (`sensors:`, `sensor:`, `sensor check:`, `tilt:`). To read after the first drive; then one known slope to check the sign.
+- **2026-12-30 (#741): the launcher's slot is 808 dp high, the tilt fits.** All 43 embedded starts in `hu-*` logs: 597x808 (26), 608x808 (15), 441x808 (2); the tilt needs 480 dp.
 
 - **2026-12-29 (form #721): the steering lock's eight signs are read, to find what is behind the UCH's 9500** (`feat/uch-lock-signs`; tests only, never asked of the car). 9500 «UCH DTC unique»
   is one code for 59 signs of the UCH: 51 are in `21 14` (read; none changed when 9500 came on 23, 27, 28 and 29.12), the other 8 only in `21 AA`, beside the key secret «Code verrou _84»

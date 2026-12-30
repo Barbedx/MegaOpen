@@ -35,7 +35,7 @@
 { 0x285,   2, 2,  0, 0xFFFFu,     1, 1,      0, SIG_WHEEL_RL,   DF_HYPOTHESIS,               0 },
 { 0x2A0,   0, 1,  0, 0xFFu,       5, 1,  -1000, SIG_ACCEL_LONG, DF_HYPOTHESIS,               0 },  // 0.05 m/s2, -10
 { 0x2A0,   1, 2,  0, 0xFFFFu,     4, 1, -131068, SIG_ACCEL_LAT, DF_HYPOTHESIS,               0 },  // 0.004 g, -131.068
-{ 0x2A0,   3, 2,  0, 0xFFFFu,     2, 1, -65534, SIG_YAW_RATE,   DF_HYPOTHESIS,               0 },  // 0.2 deg/s, -6553.4
+{ 0x2A0,   3, 2,  0, 0xFFFFu,     2, 1, -65534, SIG_YAW_RATE,   DF_NONE,                     0 },  // 0.2 deg/s, -6553.4; + = left: against the GPS course, mo-4580 2026-12-27..29 (docs/BACKLOG.md, 2026-12-30)
 { 0x354,   0, 2,  0, 0xFFFFu,     1, 1,      0, SIG_SPEED,      0,                           0 },  // km/h x100, as 0x7D 03 wants it
 { 0x35D,   0, 1,  0, 0x1u,        1, 1,      0, SIG_AC_REQUEST, 0,                           0 },  // b1.7/1
 { 0x35D,   0, 1,  1, 0x3u,        1, 1,      0, SIG_REAR_DEFROST_REQ, 0,                     0 },  // b1.5/2
