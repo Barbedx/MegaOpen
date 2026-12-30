@@ -2,6 +2,7 @@ package ua.megaopen.companion.ui.overview
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import ua.megaopen.companion.car.stage.reserved
 import ua.megaopen.companion.car.stage.TNUM
 import ua.megaopen.companion.car.stage.Telltales
+import ua.megaopen.companion.car.stage.TiltRow
 import androidx.compose.material3.Text
 import ua.megaopen.companion.car.stage.rpmText
 import ua.megaopen.companion.car.stage.Statics
@@ -118,7 +120,7 @@ fun OverviewScreen(graph: AppGraph) {
  *  - the right edge, one column of what is always there, each in its place, nothing coming or
  *    going, so nothing jumps (owner, 2026-12-16): the
  *    voice switch and the update mark ([HeaderActions]), the tyres ([TyresMini]), the coolant,
- *    the battery, the cabin, outside and the sun ([Statics]; «—» where the frame has none); swiped, three more
+ *    the battery, the cabin, outside and the sun ([Statics]; «—» where the frame has none), the tilt ([TiltRow]); swiped, three more
  *    pages of six fixed slots each ([ExtraPages]: «Мотор», «Поїздка й динаміка», «Клімат»), dots by the buttons;
  *  - the bottom: what switches on and off, one row (the lamps, the heater while it heats, a door:
  *    CarHud's chips; its height kept even when empty), and under it the action line, one line
@@ -127,7 +129,7 @@ fun OverviewScreen(graph: AppGraph) {
  *    (shares of the height) and the right column (a share of the width); the scene fits the car
  *    inside (CarStage.clear).
  * No header, no sets: those are the wide overview's. The zones' glass has the opacity
- * `car.pageOpacity` (Settings › Огляд, «Прозорість карток»). Only the action line takes touches;
+ * `car.pageOpacity` (Settings › Огляд, «Прозорість карток»). Only the action line and the tilt take touches;
  * the car under the rest turns. Addresses go through [LocalNav]. Leaving the composition it says
  * (0, 0): the car is drawn whole again (PiP, full screen, another page).
  */
@@ -138,6 +140,7 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
     val link by graph.car.links.collectAsStateWithLifecycle()
     val attention by graph.attention.collectAsStateWithLifecycle()
     val live = rememberLive(graph)
+    val tilt by graph.tilt.view.collectAsStateWithLifecycle()
     val s by graph.settings.values.collectAsStateWithLifecycle()
     val glass = Palette.Page.copy(alpha = s.car.pageOpacity / 100f)
     val update by graph.update.state.collectAsStateWithLifecycle()
@@ -156,6 +159,7 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
     BoxWithConstraints(modifier.fillMaxSize()) {
         val tallPx = constraints.maxHeight.toFloat()
         val widePx = constraints.maxWidth.toFloat()
+        val roomy = maxHeight >= TILT_MIN_H
         // a new window size measures afresh; within one the zones only grow (CompactZones.keep)
         remember(tallPx, widePx) { leftBottom = Float.NaN; rightLeft = Float.NaN; lowTop = Float.NaN; 0 }
         fun share(px: Float) = if (tallPx > 0) (px / tallPx).coerceIn(0f, 1f) else 0f
@@ -202,6 +206,10 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
                 if (p == 0) {
                     TyresMini(live, Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp)).padding(vertical = 8.dp))
                     Statics(frame?.values.orEmpty(), Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 8.dp))
+                    // a window too low for it keeps the panels above whole; a tap opens «Тут рівно»
+                    if (roomy) TiltRow(frame?.values.orEmpty(), small = false, Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp))
+                        .clickable { nav.go(Dest.Settings(SettingsPage.OverviewSets)) }.padding(4.dp),
+                        hint = if (tilt.comes && !tilt.level) stringResource(R.string.tilt_hint) else null)
                 } else ExtraColumn(p, frame?.values.orEmpty(), Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp), sample = sample)
             }
@@ -321,6 +329,9 @@ internal object CompactZones {
     /** Kept inside the block, to whole per cents: no fit for a sub-pixel change. */
     private fun q(f: Float): Float = kotlin.math.ceil(f.coerceIn(0f, 1f) * 100f - 1e-3f) / 100f   // up: the zone never loses a pixel
 }
+
+/** The least height of the window that has the tilt under the readings. */
+private val TILT_MIN_H = 480.dp
 
 /** [CompactOverview]'s action line slot: the line (40) and its margin, reserved with or without a line. */
 private val ACTION_SLOT = 48.dp

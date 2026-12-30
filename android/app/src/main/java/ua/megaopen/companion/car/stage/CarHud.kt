@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -80,21 +81,22 @@ fun CarHud(frame: CarFeed.Frame?, link: CarFeed.Link, compact: Boolean, modifier
 
 /**
  * Over the car in picture-in-picture (pip-dashboard.md, «Speed in figures and boost as a live
- * graph»): the speed in figures at the top left with the A/C under it ([AcRow]) and the boost's 30 s
+ * graph»): the speed in figures at the top left with the A/C ([AcRow]) and the tilt ([TiltRow]) under it and the boost's 30 s
  * at the bottom, at the window's edges so the car between stays seen. Sized for the DUDU's small portrait PiP.
  * Takes no touches: a tap goes to the car (it opens the app).
  */
 @Composable
 fun PipHud(frame: CarFeed.Frame?, history: CarHistory, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize()) {
-        Column(Modifier.align(Alignment.TopStart).padding(6.dp)) {
+        Column(Modifier.align(Alignment.TopStart).padding(6.dp).width(IntrinsicSize.Max)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(frame?.state?.speedKmh?.roundToInt()?.toString() ?: "–", color = Color.White, fontWeight = FontWeight.Light,
                     fontSize = 30.sp)
                 Text(" " + stringResource(R.string.car_kmh), color = Palette.InkDim, fontSize = 12.sp,
                     modifier = Modifier.padding(bottom = 4.dp))
             }
-            AcRow(frame?.values.orEmpty(), Modifier.background(Palette.GlassChip, RoundedCornerShape(8.dp)))
+            AcRow(frame?.values.orEmpty(), Modifier.fillMaxWidth().background(Palette.GlassChip, RoundedCornerShape(8.dp)))
+            TiltRow(frame?.values.orEmpty(), small = true, Modifier.padding(top = 4.dp).fillMaxWidth().background(Palette.GlassChip, RoundedCornerShape(8.dp)).padding(3.dp))
         }
         BoostGraph(history, frame?.values, small = true, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp))
     }

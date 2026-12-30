@@ -23,8 +23,11 @@ where.
   median +0.056 g on a straight. Its sign for a tilt (+ = the right side lower) and its zero are not checked in the car.
 - **2026-12-30 (#741): the car's own tilt angles are on 0x75E, which this car does not send.** «Inclinaison véhicule en pente / en dévers» come from the electric parking brake; no 0x75E in 1143
   capture files of `mo-4580` read (every fourth of `boot-*` and `cap/`), and the DDT4all scan of 2026-06-14 lists no such ECU.
-- **2026-12-30 (#741): does the DUDU7 have an accelerometer? Not known.** `com.syu.ms` 260929 has code for Android's accelerometer, gravity and gyroscope (`x0/e.java`; `g/m.java` starts it with no
-  check that the chip is there), and the launcher has a widget «Гіроскоп». No `dumpsys sensorservice` or sensor list of the unit is kept anywhere. To check in the car.
+- **2026-12-30 (#741): the DUDU7's firmware drives an accelerometer; the chip itself is not proven.** Official DUDUOS 260929 (`6318_1.zip` → `payload.bin`). In the firmware: the sensor hub's image
+  `ch_sys` has the drivers `acc_/gyro_lsm6dsl` and `acc_/gyro_lsm6dsoq` (ST; both on I2C bus 5, address 0x6B, position 0: the axes as the chip has them) and a barometer SPL06; `sprd-sensorhub` is in all
+  three device trees of `vendor_boot` (the first: UIS7870SC); the HAL is `sensors.unisoc.so`, `android.hardware.sensor.accelerometer.xml` and `.gyroscope.xml` are in vendor. `com.syu.ms` starts the sensors on the 7870 with
+  no check. NOT proven: that the chip is soldered on this unit (the hub looks for it at start, `check id failed` if not; the feature files and the HAL's static list say nothing), and how the
+  chip stands to the car. Companion says both in its log (`sensors:`, `sensor:`, `sensor check:`, `tilt:`). To read after the first drive; then one known slope to check the sign.
 
 - **2026-12-29 (form #721): the steering lock's eight signs are read, to find what is behind the UCH's 9500** (`feat/uch-lock-signs`; tests only, never asked of the car). 9500 «UCH DTC unique»
   is one code for 59 signs of the UCH: 51 are in `21 14` (read; none changed when 9500 came on 23, 27, 28 and 29.12), the other 8 only in `21 AA`, beside the key secret «Code verrou _84»

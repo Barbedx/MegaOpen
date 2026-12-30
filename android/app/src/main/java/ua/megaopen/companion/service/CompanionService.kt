@@ -83,6 +83,7 @@ class CompanionService : LifecycleService() {
         lifecycleScope.launch { graph.knobs.runKnobs() }
         // The car: one stream for the app (CarFeed), run while the service lives.
         lifecycleScope.launch { graph.car.run() }
+        graph.tilt.start(lifecycleScope)
         // Routes shared from the phone (ntfy): listened to here only, the foreground service DUDU leaves alive.
         lifecycleScope.launch { graph.route.run() }
         // «OBD-міст»: the ELM server on 127.0.0.1:35000 while the setting is on; closed with the service.
@@ -208,6 +209,7 @@ class CompanionService : LifecycleService() {
         graph.beatSender.stop()
         graph.snapshot.stop()
         graph.brightness.stop()
+        graph.tilt.stop()
         try { unregisterReceiver(detach) } catch (_: Exception) {}
         graph.connection.stop()
         super.onDestroy()

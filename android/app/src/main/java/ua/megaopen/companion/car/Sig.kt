@@ -71,6 +71,9 @@ object Sig {
     const val AC_COMP = "ac_comp_upc"
     /** The app's own: the A/C gas pressure, bar (the engine watch's `21 A0`), never asked of the board: it has no such signal. */
     const val AC_PRESS = "ac_press"
+    /** The app's own: the tilt by the head unit's accelerometer, whole degrees (+ nose up, + the right side lower; [TiltSensor]), never asked of the board. */
+    const val TILT_PITCH = "tilt_pitch"
+    const val TILT_ROLL = "tilt_roll"
     /** The app's own: the four wheels' spread ([withDerived] in Measures.kt), never asked of the board. */
     const val WHEEL_SPREAD = "wheel_spread"
     /** The ABS's four wheel speeds, in the order FL, FR, RL, RR (the tyre check's wheel 0…3). */

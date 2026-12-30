@@ -20,14 +20,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
+import ua.megaopen.companion.car.Tilt
+import ua.megaopen.companion.ui.ActionRow
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
 import ua.megaopen.companion.ui.PctRow
+import ua.megaopen.companion.ui.toast
 import ua.megaopen.companion.ui.overview.Block
 import ua.megaopen.companion.ui.overview.BlockSet
 import ua.megaopen.companion.ui.overview.BlockSets
@@ -36,7 +40,8 @@ import ua.megaopen.companion.ui.overview.BlockSets
  * Settings › Overview (architecture §3.8, §4.7, mockup «Огляд»): which block sets show and in
  * which order in the wide overview (a switch and ▲ ▼ per set, [OverviewSetsOrder]; the narrow
  * one has no sets), and the opacity of the compact overview's panels over the car in portrait and
- * in the launcher's slot (`car.pageOpacity`, «Прозорість панелей»; CompactOverview).
+ * in the launcher's slot (`car.pageOpacity`, «Прозорість панелей»; CompactOverview), and the
+ * tilt's zero («Тут рівно»).
  */
 @Composable
 fun OverviewSetsPage(graph: AppGraph) {
@@ -60,6 +65,29 @@ fun OverviewSetsPage(graph: AppGraph) {
         Heading(stringResource(R.string.set_card_opacity))
         PctRow(stringResource(R.string.set_card_opacity), listOf(40, 55, 70, 85, 100), s.car.pageOpacity,
             stringResource(R.string.set_card_opacity_note)) { graph.saveCar(s.car.copy(pageOpacity = it)) }
+
+        Heading(stringResource(R.string.tilt_title))
+        TiltLevelRow(graph)
+    }
+}
+
+/** «Тут рівно»: the tilt's zero on level ground ([TiltSensor.level]), and what the sensor does now. */
+@Composable
+private fun TiltLevelRow(graph: AppGraph) {
+    val v by graph.tilt.view.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    ActionRow(stringResource(R.string.tilt_zero), stringResource(R.string.tilt_here), stringResource(when {
+        !v.sensor -> R.string.tilt_no_sensor
+        !v.comes -> R.string.tilt_silent
+        !v.level -> R.string.tilt_not_level
+        else -> R.string.tilt_levelled
+    }), enabled = v.comes) {
+        toast(ctx, ctx.getString(when (graph.tilt.level()) {
+            Tilt.Level.Done -> R.string.tilt_done
+            Tilt.Level.Moving -> R.string.tilt_moving
+            Tilt.Level.Shaking -> R.string.tilt_shaking
+            Tilt.Level.NoData -> R.string.tilt_wait
+        }))
     }
 }
 

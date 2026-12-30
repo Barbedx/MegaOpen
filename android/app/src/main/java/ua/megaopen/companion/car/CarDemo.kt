@@ -53,7 +53,8 @@ object CarDemo {
         return mapOf(
             "speed" to v, "rpm" to maxOf(850.0, v / ratio * 1000), "throttle" to throttle,
             "boost" to (throttle / 100 * 1.25 - 0.55 + if (t < 10) 0.25 else 0.0),
-            "eng_temp" to 89.0, "heater_w" to if (t < 10) 600.0 else 0.0, "batt_v" to 14.1, "accel_lat" to s.steeringDeg / 540.0 * v / 160.0 * 1.4,
+            "eng_temp" to 89.0, "heater_w" to if (t < 10) 600.0 else 0.0, "batt_v" to 14.1, "tilt_pitch" to Math.round(6 * sin(t / PERIOD * 2 * Math.PI)).toDouble(), "tilt_roll" to Math.round(4 * sin(t / PERIOD * 4 * Math.PI)).toDouble(),
+            "accel_lat" to s.steeringDeg / 540.0 * v / 160.0 * 1.4,
             "wheel_fl" to wheel * spin, "wheel_fr" to wheel, "wheel_rl" to wheel * 0.998, "wheel_rr" to wheel * 1.004,
         )
     }

@@ -312,4 +312,18 @@
     <string name="bs_asked">%1$s: asked</string>
     <string name="bs_refused">%1$s: refused (%2$s)</string>
     <string name="bs_setting_failed">The board did not take it: %1$s</string>
+    <string name="tilt_title">The car\'s tilt</string>
+    <string name="tilt_hint">Level here?</string>
+    <string name="tilt_zero">Tilt zero</string>
+    <string name="tilt_here">Level here</string>
+    <string name="tilt_no_sensor">This head unit has no tilt sensor.</string>
+    <string name="tilt_silent">The sensor gives no readings.</string>
+    <string name="tilt_not_level">Stop on level ground and press. No angle is shown before that.</string>
+    <string name="tilt_levelled">The zero is set. Press again on level ground if the angle is wrong or the head unit was moved.</string>
+    <string name="tilt_done">Tilt zero saved</string>
+    <string name="tilt_moving">Stop the car first</string>
+    <string name="tilt_shaking">The car is rocking, try again</string>
+    <string name="tilt_wait">Not enough readings yet: stand for 5 seconds and try again. The board must be connected.</string>
+    <string name="tilt_pitch">Tilt front to back</string>
+    <string name="tilt_roll">Tilt sideways</string>
 </resources>

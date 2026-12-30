@@ -112,7 +112,7 @@ class CarFeed(
     private val demo: () -> Boolean = { false },
     /** A line for the board's log (AppGraph.boardLog): the late answers ([LateLog]). */
     private val say: (String) -> Unit = {},
-    /** What the app read itself and the board has no signal for ([Sig.AC_PRESS]): beside the board's values in each frame. */
+    /** What the app read itself and the board has no signal for ([Sig.AC_PRESS], the tilt): beside the board's values in each frame. */
     private val own: () -> Map<String, Double> = { emptyMap() },
     /** The time and where the answers are parsed: the tests' virtual ones (CarFeedTest). */
     private val clock: () -> Long = System::currentTimeMillis,
@@ -142,6 +142,12 @@ class CarFeed(
     private val _links = MutableStateFlow(Link())
     /** The board and when it last answered the feed (the link badge). */
     val links: StateFlow<Link> = _links
+
+    /** One answer of the board to the main request, at [ms]. */
+    data class Answer(val ms: Long, val values: Map<String, Double>)
+    private val _answers = MutableStateFlow<Answer?>(null)
+    /** The board's last answer, each one as it comes, changed or not (the tilt counts the time between them). */
+    val answers: StateFlow<Answer?> = _answers
 
     /** The car screen's controls (and its adb test intent): while set, every frame shows this state. */
     val manual = MutableStateFlow<CarState?>(null)
@@ -184,6 +190,7 @@ class CarFeed(
                             late.answer(now, now - asked, _links.value.lastMs)?.let(say)
                             fromBoard = got
                             _links.value = Link(true, now)
+                            _answers.value = Answer(now, got)
                             if (acJob?.isActive == true) acSkip = 2
                             else if (acSkip > 0) acSkip--
                             else if (b != null) {

@@ -304,4 +304,18 @@
     <string name="bs_asked">%1$s: надіслано</string>
     <string name="bs_refused">%1$s: відмова (%2$s)</string>
     <string name="bs_setting_failed">Плата не прийняла: %1$s</string>
+    <string name="tilt_title">Нахил машини</string>
+    <string name="tilt_hint">Тут рівно?</string>
+    <string name="tilt_zero">Нуль нахилу</string>
+    <string name="tilt_here">Тут рівно</string>
+    <string name="tilt_no_sensor">У магнітолі немає датчика нахилу.</string>
+    <string name="tilt_silent">Датчик не дає даних.</string>
+    <string name="tilt_not_level">Станьте на рівному місці й натисніть. До цього кут не показується.</string>
+    <string name="tilt_levelled">Нуль задано. Натисніть ще раз на рівному місці, якщо кут хибний або магнітолу переставляли.</string>
+    <string name="tilt_done">Нуль нахилу збережено</string>
+    <string name="tilt_moving">Спершу зупиніться</string>
+    <string name="tilt_shaking">Машину хитає, спробуйте ще раз</string>
+    <string name="tilt_wait">Ще замало даних: постійте 5 секунд і спробуйте знову. Плата має бути підключена.</string>
+    <string name="tilt_pitch">Нахил уперед-назад</string>
+    <string name="tilt_roll">Нахил убік</string>
 </resources>
