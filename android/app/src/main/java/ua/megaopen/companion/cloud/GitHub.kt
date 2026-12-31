@@ -123,7 +123,19 @@ class GitHub(private val repo: String, private val token: String, private val ht
         return Outcome.Wait(Cloud.Why.Error, 409, "conflict")
     }
 
+    /**
+     * [put] only over the copy the caller has read: [was] its blob sha (null: there was no file).
+     * Someone wrote the file meanwhile → [CONFLICT], nothing written.
+     */
+    fun replace(path: String, bytes: ByteArray, message: String, was: String?): Outcome {
+        val r = http.call("PUT", url(repo, path), headers(true), putBody(message, bytes, was))
+        return if (r.code == 409 || r.code == 422) CONFLICT else outcome(r)
+    }
+
     companion object {
+        /** [replace]: the file is no longer the copy that was read. */
+        val CONFLICT = Outcome.Wait(Cloud.Why.Error, 409, "conflict")
+
         /** The contents API takes up to 100 MB; a board's blackbox slot is 4 MB. */
         const val MAX_FILE = 50 * 1024 * 1024
 

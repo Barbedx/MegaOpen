@@ -48,10 +48,18 @@ object BoardFile {
             .put("settings", JSONObject().also { o -> values.toSortedMap().forEach { (k, v) -> o.put(k, v) } })
             .toString(2)
 
-    /** The file's `settings` as they stand, unchecked; null when the file is broken. */
-    fun raw(text: String): Map<String, Any?>? = try {
-        val o = JSONObject(text).getJSONObject("settings")
-        o.keys().asSequence().associateWith { o.opt(it) }
+    /** A file as it stands, its values unchecked. [old]: a board before 2.0 wrote it (`"v": 1`), never for this board. */
+    class Copy(val old: Boolean, val settings: Map<String, Any?>)
+
+    /** Null when the file is broken: not JSON, no `settings`, or a `v` that is neither [VERSION] nor the old 1. */
+    fun read(text: String): Copy? = try {
+        val o = JSONObject(text)
+        val s = o.getJSONObject("settings")
+        when (o.opt("v")) {
+            VERSION -> false
+            1 -> true
+            else -> null
+        }?.let { old -> Copy(old, s.keys().asSequence().associateWith { s.opt(it) }) }
     } catch (_: Exception) {
         null
     }

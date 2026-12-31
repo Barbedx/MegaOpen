@@ -30,6 +30,8 @@ class FakeGitHub(var offline: Boolean = false, var status: Int = 0) : GitHub.Htt
     var repoAnswer: GitHub.Resp? = null
     /** A PUT with this many conflicts first (someone wrote the file meanwhile). */
     var conflicts = 0
+    /** Runs once just before the next PUT is looked at: someone else's write. */
+    var beforePut: (() -> Unit)? = null
     private var n = 0
 
     @OptIn(ExperimentalEncodingApi::class)
@@ -47,6 +49,7 @@ class FakeGitHub(var offline: Boolean = false, var status: Int = 0) : GitHub.Htt
                 GitHub.Resp(200, JSONObject().put("sha", it.sha).put("content", Base64.Mime.encode(it.bytes)).toString().toByteArray())
             } ?: GitHub.Resp(404, """{"message":"Not Found"}""".toByteArray())
             "PUT" -> {
+                beforePut?.let { beforePut = null; it() }
                 val j = JSONObject(String(body!!))
                 val have = files[path]
                 if (conflicts > 0) { conflicts--; return GitHub.Resp(409, """{"message":"is at x but expected y"}""".toByteArray()) }

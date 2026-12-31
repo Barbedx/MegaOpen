@@ -75,7 +75,7 @@ fun CloudPage(graph: AppGraph) {
 
         Heading(stringResource(R.string.cl_what))
         for (cat in Cloud.Cat.entries) {
-            ToggleRow(stringResource(catName(cat)), cat in c.on, catLine(cat, st.cat(cat), pending[cat] ?: Outbox.Pending())) {
+            ToggleRow(stringResource(catName(cat)), cat in c.on, catLine(cat, st.cat(cat), pending[cat] ?: Outbox.Pending(), st.boardFileBad)) {
                 graph.cloud.setOn(cat, it)
             }
         }
@@ -129,12 +129,13 @@ private fun catName(c: Cloud.Cat) = when (c) {
 
 /** «12 files sent, the last 3 min ago · waiting: 2 files, 40 kB · GitHub said 403». */
 @Composable
-private fun catLine(cat: Cloud.Cat, s: Cloud.CatState, p: Outbox.Pending): String {
+private fun catLine(cat: Cloud.Cat, s: Cloud.CatState, p: Outbox.Pending, boardFileBad: Boolean): String {
     val parts = ArrayList<String>()
     parts += if (s.okAtMs > 0) stringResource(R.string.cl_sent, s.sent, ago((System.currentTimeMillis() - s.okAtMs) / 1000))
         else stringResource(R.string.cl_never)
     if (p.files > 0) parts += stringResource(R.string.cl_waiting, p.files, bytes(p.bytes))
     s.why?.let { parts += whyWord(it) + if (s.code > 0) " (${s.code})" else "" }
+    if (cat == Cloud.Cat.Settings && boardFileBad) parts += stringResource(R.string.cl_board_file_bad)
     if (cat == Cloud.Cat.Can) parts += stringResource(R.string.cl_can_note)
     return parts.joinToString(" · ")
 }

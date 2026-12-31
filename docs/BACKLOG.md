@@ -17,6 +17,10 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-31 (#763): `AppSync` can write over an edit of `app.json` made on GitHub in the second between its read and its write.**
+  `AppSync.send` calls `Cloud.put` with no sha; `GitHub.put` asks for the present sha itself, and asks again after a 409, so the edit is
+  overwritten with no word. Read in the code, not seen. `BoardSync` does it with `Cloud.replace` (only over the copy read, else merge again);
+  the same would do here, but AppSync has no merge by key: it needs C8 decided too (`docs/web-diag/BACKLOG.md`).
 - **2026-12-30 (#741): `accel_long` (0x2A0) cannot show a slope: it is computed, not measured.** The X84 matrix names it «Accélération longitudinale calculée» (`v84.05.json`,
   `Vehicle_Dynamic`). In the car: 0 in all 71 stands; over 8928 points of driving `accel_long` = 1.0 × dv/dt + 0.015 (±0.13) × g × the road's grade by GPS altitude (an accelerometer gives 1).
   `accel_lat` is a real sensor (DDT `Esp_X84_Phase_2_v4`, `21 0A`, has its learnt offset): in stands 0.008..0.088 g, noise 0.005 g; driving, `accel_lat` − v × yaw keeps 0.026 g (1.5°) of scatter,

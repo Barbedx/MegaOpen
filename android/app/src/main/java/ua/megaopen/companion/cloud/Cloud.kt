@@ -43,7 +43,9 @@ class Cloud internal constructor(private val store: Store, private val http: Git
     data class CatState(val sent: Int = 0, val bytes: Long = 0, val okAtMs: Long = 0,
                         val why: Why? = null, val code: Int = 0, val text: String = "")
 
-    data class State(val config: Config, val cats: Map<Cat, CatState> = emptyMap()) {
+    data class State(val config: Config, val cats: Map<Cat, CatState> = emptyMap(),
+                     /** The board's settings.json is broken: nothing is synced with it ([BoardSync]). */
+                     val boardFileBad: Boolean = false) {
         fun cat(c: Cat): CatState = cats[c] ?: CatState()
     }
 
@@ -89,7 +91,7 @@ class Cloud internal constructor(private val store: Store, private val http: Git
     fun note(key: String): String = store.note(key)
     fun setNote(key: String, v: String) = store.setNote(key, v)
 
-    private fun reload() = _state.update { it.copy(config = store.load()) }
+    private fun reload() = _state.update { it.copy(config = store.load(), boardFileBad = false) }
 
     /** Why [cat] cannot go now (before asking GitHub) to [device]'s folder, null when it can. */
     fun gate(cat: Cat, device: String = config.device): Why? {
@@ -114,6 +116,17 @@ class Cloud internal constructor(private val store: Store, private val http: Git
         val o = withContext(Dispatchers.IO) { GitHub(c.repo, token, http).put("$device/$rel", bytes, message) }
         return note(cat, o, bytes.size)
     }
+
+    /** [put] only over the copy read as [was] (its sha, null: no file); else [GitHub.CONFLICT], for the caller to read again. */
+    suspend fun replace(cat: Cat, rel: String, bytes: ByteArray, was: String?, device: String): GitHub.Outcome {
+        gate(cat, device)?.let { return note(cat, GitHub.Outcome.Wait(it, 0, ""), 0) }
+        val c = config
+        val o = withContext(Dispatchers.IO) { GitHub(c.repo, store.token(), http).replace("$device/$rel", bytes, "$device $rel", was) }
+        return if (o == GitHub.CONFLICT) o else note(cat, o, bytes.size)
+    }
+
+    /** The board's settings file on GitHub cannot be read ([BoardSync]): shown on the page until it can. */
+    fun setBoardFileBad(bad: Boolean) = _state.update { it.copy(boardFileBad = bad) }
 
     private class Privacy(val repo: String, val private: Boolean, val atMs: Long)
     @Volatile private var privacy: Privacy? = null

@@ -159,20 +159,106 @@ class BoardSyncTest {
         assertEquals(n, puts())
     }
 
-    @Test fun aBrokenFileChangesNothingAndIsLeftToMend() = runTest {
+    @Test fun aBrokenFileIsLeftAloneUntilItIsMended() = runTest {
         sync.check(board)
-        for (bad in listOf("{ \"v\": 2, \"settings\": { \"autoTime\": fal", "[]", """{"v":2}""", """{"settings":[1]}""")) {
+        val good = text()
+        for (bad in listOf("{ \"v\": 2, \"settings\": { \"autoTime\": fal", "[]", """{"v":2}""", """{"v":2,"settings":[1]}""",
+            """{"settings":{"autoTime":false}}""", """{"v":3,"settings":{"autoTime":false}}""")) {
             put(bad)
             said.clear()
+            board.v["huBright"] = board.v["huBright"] != true       // the board's own changes do not go over it either
             sync.check(board)
             sync.check(board)
             assertEquals(bad, 1, said.count { "is broken" in it })
             assertEquals(bad, text())
+            assertTrue(cloud.state.value.boardFileBad)
         }
         assertEquals(emptyList<String>(), board.posts)
-        board.v["huBright"] = true              // the board's next change goes over it
+        assertEquals(1, puts())
+        board.v["huBright"] = true
+        put(good)
+        edit("ledBrightness" to 120)
+        sync.check(board)
+        assertFalse(cloud.state.value.boardFileBad)
+        assertEquals(listOf("ledBrightness=120"), board.posts)
+        assertEquals(true, file().get("huBright"))
+    }
+
+    @Test fun aBrokenFileAtTheFirstRunIsLeftToo() = runTest {
+        put("{ nope")
+        sync.check(board)
+        assertEquals("{ nope", text())
+        assertEquals(0, puts())
+    }
+
+    @Test fun anEditWhileTheFileIsBeingWrittenIsMergedNotOverwritten() = runTest {
+        sync.check(board)
+        board.v["huBright"] = true
+        gh.beforePut = { edit("autoTime" to false) }
+        sync.check(board)
+        assertEquals(listOf("autoTime=false"), board.posts)
+        assertEquals(false, file().get("autoTime"))
+        assertEquals(true, file().get("huBright"))
+        assertTrue(said.any { "changed on GitHub meanwhile" in it })
+    }
+
+    @Test fun anEditTakenBackWhileTheFileIsBeingWrittenIsTakenBackOnTheBoard() = runTest {
+        sync.check(board)
+        board.v["huBright"] = true                                  // so there is something to write
+        edit("autoTime" to false)
+        gh.beforePut = { edit("autoTime" to true) }
+        sync.check(board)
+        assertEquals(listOf("autoTime=false", "autoTime=true"), board.posts)
+        assertEquals(true, file().get("autoTime"))
+        assertEquals(true, file().get("huBright"))
+    }
+
+    @Test fun aFileMadeBeforeOurFirstWriteIsNotOverwrittenUnread() = runTest {
+        gh.beforePut = { put("{ nope") }
+        sync.check(board)
+        assertEquals("{ nope", text())
+        assertTrue(cloud.state.value.boardFileBad)
+    }
+
+    @Test fun aFileThatNeverStopsChangingWaitsForTheNextCheck() = runTest {
+        sync.check(board)
+        val was = text()
+        board.v["huBright"] = true
+        gh.conflicts = 100
+        sync.check(board)
+        assertEquals(was, text())
+        assertEquals(97, gh.conflicts)
+        gh.conflicts = 0
         sync.check(board)
         assertEquals(true, file().get("huBright"))
+    }
+
+    @Test fun anOldCopyPutBackIsNeverApplied() = runTest {
+        sync.check(board)
+        put("""{"v":1,"fw":"1.23.4","settings":{"autoTime":false,"ledBrightness":10}}""")
+        sync.check(board)
+        assertEquals(emptyList<String>(), board.posts)
+        assertEquals(true, file().get("autoTime"))
+        assertEquals(2, JSONObject(text()).get("v"))
+        assertTrue(said.any { "old copy, it differed in: autoTime, ledBrightness" in it })
+    }
+
+    @Test fun anotherRepositoryIsAFirstMeetingAndTheFirstKeepsItsAgreement() = runTest {
+        // one GitHub for each repository: the made-up one keeps files by path only
+        val second = FakeGitHub()
+        val two = Cloud(store) { m, url, h, b -> (if ("/repos/o/second/" in url) second else gh).call(m, url, h, b) }
+        val s = BoardSync(port, two, said::add)
+        s.check(board)
+        second.files[path] = FakeGitHub.Stored("other", """{"v":2,"fw":"x","settings":{"autoTime":false}}""".toByteArray())
+        two.setRepo("o/second")
+        s.check(board)
+        assertEquals(emptyList<String>(), board.posts)
+        assertEquals(true, JSONObject(String(second.files.getValue(path).bytes)).getJSONObject("settings").get("autoTime"))
+        assertTrue(said.any { "first meeting), it differed in: autoTime" in it })
+        two.setRepo(Cloud.DEFAULT_REPO)
+        edit("huBright" to true)
+        s.check(board)
+        assertEquals(listOf("huBright=true"), board.posts)
     }
 
     @Test fun anEditWaitsForTheBoardAcrossARestartOfTheApp() = runTest {
