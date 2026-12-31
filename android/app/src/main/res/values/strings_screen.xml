@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Screen brightness (screen/ScreenBrightness.kt). -->
+    <string name="scr_auto">Brightness by the light outside</string>
+    <string name="scr_auto_note">Full by day, even with the lamps on. By the dash dimmer at night. The climate\'s sun sensor and the sun\'s height, by the clock and GPS, tell the day from the night.</string>
+    <string name="scr_no_permission">Does not work without «Change system settings»</string>
+    <string name="scr_now">Now</string>
+    <string name="scr_day">Day</string>
+    <string name="scr_dusk">Twilight</string>
+    <string name="scr_night">Night, by the dimmer</string>
+    <string name="scr_hand">Your own level</string>
+    <string name="scr_unknown">Day or night not known yet: waits for GPS or the dimmer</string>
+    <string name="scr_gave_up">The head unit keeps putting its own back: left alone until the next drive</string>
+    <string name="scr_no_board">No board: the head unit sets the brightness</string>
+    <string name="scr_level">%1$d%%</string>
+    <string name="scr_hand_note">Set the brightness yourself and it stays until dusk or dawn, a turn of the dimmer at night, or the next drive.</string>
+</resources>

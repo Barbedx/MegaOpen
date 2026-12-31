@@ -13,7 +13,7 @@ import ua.megaopen.companion.ui.RowState
 import ua.megaopen.companion.ui.StatusRow
 
 /**
- * Settings › Permissions (architecture §4.6, mockup «Дозволи»): the six, each its state in
+ * Settings › Permissions (architecture §4.6, mockup «Дозволи»): the seven, each its state in
  * colour and word, and for one not granted the button to the system's dialog or screen
  * ([rememberPermissionRequest]). The only screen in the app with these buttons; MainActivity
  * reads the state again in onResume, on the way back.

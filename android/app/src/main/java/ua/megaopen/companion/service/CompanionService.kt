@@ -73,8 +73,10 @@ class CompanionService : LifecycleService() {
         graph.mediaSender.start()
         graph.beatSender.start()
         graph.snapshot.start()
-        // The board's word for the screen (the dash dimmer, «Екран магнітоли за підсвіткою»).
-        lifecycleScope.launch { graph.connection.bright.collect { graph.brightness.set(it) } }
+        // The screen's brightness: the app's own (day, night, the dash dimmer), or with it off the board's
+        // word («Екран ГУ за реостатом приладів», off by default): one of the two, never both.
+        lifecycleScope.launch { graph.screen.run() }
+        lifecycleScope.launch { graph.connection.bright.collect { if (graph.settings.values.value.let { s -> s.loaded && !s.screenAuto }) graph.brightness.set(it) } }
         reminders = Reminders(this, lifecycleScope, graph.settings, { text -> speak(text) },
             local = { a -> TyreAlerts.holds(a, graph.tyres.value) }, frame = { graph.car.frames.value })
         lifecycleScope.launch { graph.connection.alerts.collect { a -> announce(a) } }

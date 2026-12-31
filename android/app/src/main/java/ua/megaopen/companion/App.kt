@@ -84,6 +84,11 @@ class AppGraph(app: Application) {
         own = { (poller.acPressure()?.let { mapOf(ua.megaopen.companion.car.Sig.AC_PRESS to it) } ?: emptyMap()) + tilt.values() })
     /** The car's tilt by this head unit's accelerometer, run by the service (car/TiltSensor). */
     val tilt: ua.megaopen.companion.car.TiltSensor by lazy { ua.megaopen.companion.car.TiltSensor(app, car, boardLog::say) }
+    /** «Яскравість екрана»: the head unit's screen by the light outside and the dash dimmer, run by the service. */
+    val screen by lazy {
+        ua.megaopen.companion.screen.ScreenBrightness(app, car.frames, here, { settings.values.value.let { it.loaded && it.screenAuto } }, boardLog::say)
+            .also { s -> snapshot.quiet = { k, v -> k == android.provider.Settings.System.SCREEN_BRIGHTNESS && v.toIntOrNull()?.let(s::ours) == true } }
+    }
     /** The last 15 s of every measure (car/Measures), for the graphs: the service adds a sample every 100 ms. */
     val history = CarHistory()
     /** The app's own tyre check (itpms/), run by the service, shown by the tyres block. */

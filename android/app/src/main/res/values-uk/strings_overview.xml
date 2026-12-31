@@ -12,6 +12,7 @@
     <string name="att_no_board">Немає плати</string>
     <string name="att_no_overlay">Немає дозволу «поверх інших»</string>
     <string name="att_no_media">Немає доступу до медіа</string>
+    <string name="att_no_write_settings">Яскравість екрана: потрібен дозвіл</string>
     <string name="att_no_mic">Немає мікрофона для ритму</string>
     <string name="att_update">Є оновлення</string>
     <string name="att_faults">%1$s: несправність %2$s</string>

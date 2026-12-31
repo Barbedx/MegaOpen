@@ -63,7 +63,7 @@ class CarFrameTest {
         assertTrue(CarFrame.query().startsWith("/api/live?names=speed,"))
         // the board's server refuses a longer URI whole (CONFIG_HTTPD_MAX_URI_LEN): the car would have no data at all
         assertTrue("${CarFrame.query().length} characters", CarFrame.query().length <= 512)
-        assertEquals("/api/live?names=ac_request,clim_ac_sel,ac_comp_upc,clim_evap", CarFrame.query(Sig.FEED_AC))
+        assertEquals("/api/live?names=ac_request,clim_ac_sel,ac_comp_upc,clim_evap,backlight", CarFrame.query(Sig.FEED_AC))
     }
 
     @Test fun theEvaporatorIsShownOnlyWhileTheClimateUnitSendsIt() {

@@ -28,7 +28,7 @@ import ua.megaopen.companion.service.CompanionService
  * system screen), [rememberPermissionRequest] after a runtime answer.
  */
 class Permissions(private val app: Application) {
-    /** The six, in the page's order. [title]: its name; [why]: what it is for, one line. */
+    /** The seven, in the page's order. [title]: its name; [why]: what it is for, one line. */
     enum class Kind(@StringRes val title: Int, @StringRes val why: Int) {
         /** The service's notification and the alerts' (Android 13+ asks at run time). */
         Notifications(R.string.perm_notifications, R.string.perm_notifications_why),
@@ -42,6 +42,8 @@ class Permissions(private val app: Application) {
         Install(R.string.perm_install, R.string.perm_install_why),
         /** ACCESS_FINE_LOCATION: the GPS track next to the app's log (gps/GpsRecorder). */
         Location(R.string.perm_location, R.string.perm_location_why),
+        /** «Змінювати системні налаштування»: the screen's brightness (screen/ScreenBrightness). */
+        WriteSettings(R.string.perm_write_settings, R.string.perm_write_settings_why),
     }
 
     /**
@@ -75,6 +77,7 @@ class Permissions(private val app: Application) {
         if (has(Manifest.permission.RECORD_AUDIO)) g += Kind.Mic
         if (Build.VERSION.SDK_INT < 26 || app.packageManager.canRequestPackageInstalls()) g += Kind.Install
         if (has(Manifest.permission.ACCESS_FINE_LOCATION)) g += Kind.Location
+        if (SystemSettings.System.canWrite(app)) g += Kind.WriteSettings
         return Status(g, un)
     }
 
@@ -111,6 +114,7 @@ class Permissions(private val app: Application) {
             )
             Kind.Overlay -> listOf(Intent(SystemSettings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg))
             Kind.Install -> if (Build.VERSION.SDK_INT >= 26) listOf(Intent(SystemSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg)) else emptyList()
+            Kind.WriteSettings -> listOf(Intent(SystemSettings.ACTION_MANAGE_WRITE_SETTINGS, pkg))
             Kind.Mic, Kind.Location -> emptyList()
         }
         return own + details

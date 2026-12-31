@@ -14,6 +14,7 @@
     <string name="page_tyres">Tyres</string>
     <string name="page_car_look">Car: look</string>
     <string name="page_car_behaviour">Car: behaviour</string>
+    <string name="page_screen">Screen brightness</string>
     <string name="page_overview_sets">Overview</string>
     <string name="page_updates">Updates</string>
     <string name="page_permissions">Permissions</string>
@@ -53,4 +54,6 @@
     <string name="perm_install_why">The app updates itself from GitHub</string>
     <string name="perm_location">Location</string>
     <string name="perm_location_why">The GPS track next to the log, only in your private logs repository</string>
+    <string name="perm_write_settings">Change system settings</string>
+    <string name="perm_write_settings_why">The screen\'s brightness: full by day, by the dash dimmer at night</string>
 </resources>

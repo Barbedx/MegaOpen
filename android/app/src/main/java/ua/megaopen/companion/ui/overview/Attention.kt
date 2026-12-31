@@ -33,7 +33,7 @@ data class Attention(
     val storedOnly get() = kind == Kind.Faults && now == 0
 
     /** By importance: the first that holds wins. */
-    enum class Kind { NoCloudToken, NoBoard, Faults, NoOverlay, NoMediaAccess, NoMic, JournalPending, CarNotScanned, UpdateReady }
+    enum class Kind { NoCloudToken, NoBoard, Faults, NoOverlay, NoMediaAccess, NoWriteSettings, NoMic, JournalPending, CarNotScanned, UpdateReady }
 }
 
 /**
@@ -46,6 +46,7 @@ data class Attention(
  *  - [Attention.Kind.NoOverlay]: no «over other apps» while the door window or the alert
  *    window is on → settings/permissions;
  *  - [Attention.Kind.NoMediaAccess]: no notification access (now playing) → settings/permissions;
+ *  - [Attention.Kind.NoWriteSettings]: no «change the system settings» while the app keeps the screen's brightness → settings/permissions;
  *  - [Attention.Kind.NoMic]: no microphone while music [playing] (the beat) → settings/permissions;
  *  - [Attention.Kind.JournalPending]: the car journal found a refuel, a top-up or a service to confirm → service/journal;
  *  - [Attention.Kind.CarNotScanned]: the board is up and «Діагностика» has not scanned the car yet, so the
@@ -78,6 +79,7 @@ fun attention(
         missing(Permissions.Kind.Overlay) && (settings.window || settings.car.doorWhen != "off") ->
             Attention(Attention.Kind.NoOverlay, permissions)
         missing(Permissions.Kind.MediaAccess) -> Attention(Attention.Kind.NoMediaAccess, permissions)
+        missing(Permissions.Kind.WriteSettings) && settings.screenAuto -> Attention(Attention.Kind.NoWriteSettings, permissions)
         missing(Permissions.Kind.Mic) && playing -> Attention(Attention.Kind.NoMic, permissions)
         journalPending -> Attention(Attention.Kind.JournalPending, Dest.Service(ServicePage.Journal))
         !carScanned -> Attention(Attention.Kind.CarNotScanned, Dest.Service(ServicePage.Diagnostics))

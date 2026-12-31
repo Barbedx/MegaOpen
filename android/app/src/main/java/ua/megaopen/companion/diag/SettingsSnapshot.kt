@@ -28,6 +28,9 @@ class SettingsSnapshot(
     private val log: BoardLog,
     private val settings: ua.megaopen.companion.settings.Settings,
 ) {
+    /** The app's own writes (the screen's brightness, several a second on its way): known, not said. */
+    var quiet: (key: String, value: String) -> Boolean = { _, _ -> false }
+
     private class Table(val name: String, val uri: Uri)
 
     private val tables = listOf(
@@ -51,6 +54,7 @@ class SettingsSnapshot(
             val was = known[id]
             if (was == now) return
             known = known + (id to now)
+            if (table == "system" && quiet(key, now)) return
             log.say("settings set $table $key: ${cut(was ?: "(none)")} -> ${cut(now)}")
         }
     }

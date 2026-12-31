@@ -31,6 +31,10 @@
     <!-- The app updates itself from GitHub; Android still asks each time. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- «Яскравість екрана» (screen/ScreenBrightness.kt): the owner grants it on Android's own page. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
     <!-- Service › Мікрофон і голос lists the voice packages by name (voice/VoiceSnapshot.kt); Android 11+ hides the rest without this.
          Kept on purpose (owner, 2026-12-15): the voice-assistant snapshot must see every installed voice package,
          which no <queries> list can name ahead; a sideloaded app, so Play's rule on this permission does not apply. -->

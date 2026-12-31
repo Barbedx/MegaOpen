@@ -128,6 +128,8 @@ enum class SettingsPage(val id: String, val parent: SettingsPage? = null) {
     Graphics("graphics"),
     /** «Графіка › Ручні параметри»: every GfxParams key, «Скинути до пресета»; the scene beside it too. */
     GraphicsManual("graphics/manual", Graphics),
+    /** «Яскравість екрана»: the head unit's screen by the light outside and the dash dimmer. */
+    Screen("screen"),
     /** «Карта» (docs/design/street-map.md): the offline file, the round map over the car. */
     Map("map"),
     /** «Огляд»: which block sets and in which order. */

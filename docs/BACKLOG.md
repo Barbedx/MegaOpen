@@ -49,6 +49,12 @@ where.
     on 12-27, 0 much of that day too, so not enough alone). Auto dipped beams and the time are the fallback. The head unit's own light sensor: not found, not proven absent.
   - **Proposed, app only:** Companion holds the level itself: night = the knob over its own range, day (by the sun, not by the lamps) = 100 %, its own day and night limits, sent again after each `car_mode`
     or foreign `screen_brightness` change. The board already gives `0x645` through `/api/live`, no firmware needed. First the minimum current in the car: no app goes darker than that.
+  - **2026-12-31, built (form #742), Companion only: `android/.../screen/ScreenLevel.kt` (pure), `ScreenBrightness.kt`, the page «Яскравість екрана», on by default.** «Screen by dash» acts only with it off.
+    - **«Dim by day» is proven now:** 12-31 10:16:28 `car_mode` 0 -> 1, 10:16:32 the brightness 232 -> 1, in daylight.
+    - **The sun sensor alone cannot tell the day from the night:** in all 21066 `61 C1` readings (12-15 .. 12-31) byte 10 is not 0 only with the sun 8° up or more, often 0 up to 14° (12-27 14:00-15:28 all 0),
+      always 0 at night. So day = the sensor sees light, or the sun is up by the clock and the place (GPS, kept on the device to a degree).
+    - **Not checked on the head unit:** the permission, the writes against the launcher's, the look of the night levels (1..64 of 255 by the knob) and of the dusk (0° .. -5°, set by two drags by hand, 12-24 and 12-28).
+      Read the app's log `screen:` lines after the first drive.
 
 - **2026-12-30 (#741): `accel_long` (0x2A0) cannot show a slope: it is computed, not measured.** The X84 matrix names it «Accélération longitudinale calculée» (`v84.05.json`,
   `Vehicle_Dynamic`). In the car: 0 in all 71 stands; over 8928 points of driving `accel_long` = 1.0 × dv/dt + 0.015 (±0.13) × g × the road's grade by GPS altitude (an accelerometer gives 1).
@@ -4706,4 +4712,5 @@ starts after them. Newest at the bottom.
 - **2026-12-30 (#744, the head unit's brightness)** (repo at the push of 2026-12-29 22:18). `mo-4580` `boot-02206`
   (from `can-000212`) .. `boot-02238`: ids 0x645, 0x625, 0x60D, 0x35D only; `hu-851907` 2026-12-20 .. 12-29: the
   `settings set` lines of brightness and day/night only; both searched whole for `bright:` (none). Not read: the rest.
-  Next review of the brightness: drives after 2026-12-29 22:18, by day first.
+  2026-12-31: the same, extended to the push of 2026-12-31 16:11: the `settings set` lines, 0x645, and every `61 C1`
+  reply of 2026-12-15 .. 12-31. Next review of the brightness: the `screen:` lines of the first drives with «Яскравість екрана».

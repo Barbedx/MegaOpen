@@ -74,6 +74,8 @@ object Sig {
      * on for half a minute it stands near 3; without it, a cold day alone may bring it there.
      */
     const val CLIM_EVAP = "clim_evap"
+    /** The dash's light (0x645 b1): the dimmer's place while the dash is lit, 255 unlit. */
+    const val BACKLIGHT = "backlight"
     /** The app's own: the A/C gas pressure, bar (the engine watch's `21 A0`), never asked of the board: it has no such signal. */
     const val AC_PRESS = "ac_press"
     /** The app's own: the tilt by the head unit's accelerometer, whole degrees (+ nose up, + the right side lower; [TiltSensor]), never asked of the board. */
@@ -107,7 +109,7 @@ object Sig {
     ) + WHEELS + BOOST
 
     /** The feed's second request: [FEED] fills the 512 characters of one. */
-    val FEED_AC: List<String> = listOf(AC_REQUEST, CLIM_AC_SEL, AC_COMP, CLIM_EVAP)
+    val FEED_AC: List<String> = listOf(AC_REQUEST, CLIM_AC_SEL, AC_COMP, CLIM_EVAP, BACKLIGHT)
 
     /** Names in [FEED] that are not in the board's table by design (none now): SigTest lets them through. */
     val NOT_BOARD = emptySet<String>()

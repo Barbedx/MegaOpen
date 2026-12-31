@@ -5,8 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+What was checked, the brightness: unit tests on recorded drives (a dull day, the lamps on by day, a tunnel, dusk, night, the dimmer turned). **Not run on the head unit yet.**
+
 ### Added
 - **The evaporator's temperature in the A/C's row** of the small picture with the car (the launcher's slot, the portrait overview, PiP), beside the gas pressure. While the compressor works it falls to about 3° in half a minute and stays; it rises within seconds once the compressor is off. In the cold it may be low without the compressor too, so read it together with the blue row. No value or an old one: «—». The climate unit sends it by itself: no new requests to the car.
+- **The head unit's screen by the light outside** (Settings › «Яскравість екрана», on by default): by day at the full whatever the lamps do, by night by the dash dimmer, slowly from one to the other at dusk. Day is the climate's sun sensor or the sun's height by the clock and GPS. A brightness set by hand stays until dusk or dawn, a turn of the dimmer at night, or the next drive. No board, or nothing known: the screen is left alone. Needs the permission «Зміна системних налаштувань» once (Settings › Дозволи).
 
 ## [2.1.4] - 2026-12-31
 

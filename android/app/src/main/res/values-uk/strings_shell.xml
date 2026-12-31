@@ -12,6 +12,7 @@
     <string name="page_tyres">Шини</string>
     <string name="page_car_look">Машинка: вигляд</string>
     <string name="page_car_behaviour">Машинка: поведінка</string>
+    <string name="page_screen">Яскравість екрана</string>
     <string name="page_overview_sets">Огляд</string>
     <string name="page_updates">Оновлення</string>
     <string name="page_permissions">Дозволи</string>
@@ -48,4 +49,6 @@
     <string name="perm_install_why">Апка оновлюється з GitHub</string>
     <string name="perm_location">Місцезнаходження</string>
     <string name="perm_location_why">Трек GPS поруч із логом, лише у вашому приватному репо логів</string>
+    <string name="perm_write_settings">Зміна системних налаштувань</string>
+    <string name="perm_write_settings_why">Яскравість екрана: вдень на повну, вночі за крутилкою підсвітки</string>
 </resources>

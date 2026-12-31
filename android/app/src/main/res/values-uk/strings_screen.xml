@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Screen brightness (screen/ScreenBrightness.kt). -->
+    <string name="scr_auto">Яскравість за світлом надворі</string>
+    <string name="scr_auto_note">Вдень на повну, навіть зі світлом фар. Уночі — за крутилкою підсвітки приладів. Датчик сонця клімату й висота сонця за годинником і GPS кажуть, день це чи ніч.</string>
+    <string name="scr_no_permission">Без дозволу «Зміна системних налаштувань» не працює</string>
+    <string name="scr_now">Зараз</string>
+    <string name="scr_day">День</string>
+    <string name="scr_dusk">Сутінки</string>
+    <string name="scr_night">Ніч, за крутилкою</string>
+    <string name="scr_hand">Ваша яскравість</string>
+    <string name="scr_unknown">Ще не знає, день чи ніч: чекає GPS або крутилку</string>
+    <string name="scr_gave_up">Магнітола щоразу ставить своє: не заважаю до наступної поїздки</string>
+    <string name="scr_no_board">Немає плати: яскравістю керує магнітола</string>
+    <string name="scr_level">%1$d%%</string>
+    <string name="scr_hand_note">Змінили яскравість самі — вона лишається до сутінків чи світанку, повороту крутилки вночі або наступної поїздки.</string>
+</resources>

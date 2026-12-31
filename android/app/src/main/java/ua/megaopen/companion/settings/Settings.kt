@@ -80,6 +80,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val notify: Boolean = true,
         /** Each alert (a rule's popup too) as a window over the other apps for a moment. */
         val window: Boolean = true,
+        /** «Яскравість екрана» (screen/ScreenBrightness): the head unit's screen by the light outside and the dash dimmer. */
+        val screenAuto: Boolean = true,
         /** The car view (car/CarLook.kt). */
         val car: CarLook = CarLook(),
         /** The 3D graphics the user chose (key `gfx`, one JSON line; docs/design/companion-graphics.md §2). Nothing stored: Auto. */
@@ -156,6 +158,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
             repeat = rep,
             notify = p[NOTIFY] ?: true,
             window = p[WINDOW] ?: true,
+            screenAuto = p[SCREEN_AUTO] ?: true,
             pollOn = poll,
             ids = ids,
             car = CarLook.read(p),
@@ -211,6 +214,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun setRepeat(sig: String, seconds: Int) = edit { it[intPreferencesKey(REP + sig)] = seconds.coerceIn(0, 600) }
     suspend fun setNotify(v: Boolean) = edit { it[NOTIFY] = v }
     suspend fun setWindow(v: Boolean) = edit { it[WINDOW] = v }
+    suspend fun setScreenAuto(v: Boolean) = edit { it[SCREEN_AUTO] = v }
     /** «Фонове читання»: [id]'s «читати» (a PollConfig id). */
     suspend fun setPollOn(id: String, v: Boolean) = edit { it[booleanPreferencesKey(POLL + id)] = v }
     /** «Фонове читання»: [block]'s identities read and written, or not. */
@@ -254,7 +258,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         p.asMap().keys.filter { k -> listOf(OFF, SAY, REP, POLL, IDS, "car_").any { k.name.startsWith(it) } }.forEach { p.remove(it) }
         p[VOICE_ON] = v.voiceOn; p[AUTOSTART] = v.autostart
         p[LANG] = v.voiceLang; p[VOLUME] = v.volume.coerceIn(0, 100); p[OTHERS] = v.others; p[PRE] = v.pre
-        p[NOTIFY] = v.notify; p[WINDOW] = v.window
+        p[NOTIFY] = v.notify; p[WINDOW] = v.window; p[SCREEN_AUTO] = v.screenAuto
         for ((id, on) in v.pollOn) p[booleanPreferencesKey(POLL + id)] = on
         for (b in v.ids) p[booleanPreferencesKey(IDS + b)] = true
         for (sig in v.off) p[booleanPreferencesKey(OFF + sig)] = true
@@ -325,6 +329,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val PENDING = stringPreferencesKey("pendingTag")
         val NOTIFY = booleanPreferencesKey("notify")
         val WINDOW = booleanPreferencesKey("window")
+        val SCREEN_AUTO = booleanPreferencesKey("screenAuto")
         val ITPMS_WATCH = doublePreferencesKey("itpmsWatchPct")
         val ITPMS_LOW = doublePreferencesKey("itpmsLowPct")
         val ITPMS_LEARN_KM = intPreferencesKey("itpmsLearnKm")
