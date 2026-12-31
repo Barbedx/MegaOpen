@@ -893,7 +893,8 @@ where.
   Companion's `cloud/AppSync.kt` carries `config/app.json` only (`PATH`).
   The owner's task #57 (switch `huBright`, `autoTime` from a page at home)
   has no path today. Tasks C6, C7 in `docs/web-diag/BACKLOG.md`; the page
-  shows both files read-only. Also there: `AppSync.decide` lets the app's
+  shows both files read-only. **C6 done 2026-12-31 on `feat/board-settings-sync`** (form #746: `cloud/BoardSync.kt`,
+  `board/BoardFile.kt`; stand-in board only, not run with a real one); the car file (C7) is open. Also there: `AppSync.decide` lets the app's
   copy overwrite a GitHub edit with no log line when both changed (C8).
 
 - **2026-12-16 — the logs as data (found building the diagnostic page,

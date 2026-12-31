@@ -7,17 +7,17 @@
 //                  10 min and 60 s after a change in the app. GitHub's copy is taken unless the
 //                  app's own settings changed too since the last agreement (then the app's win).
 //                  A file broken anywhere changes nothing (settings/SettingsFile.kt decode).
-//   settings.json  the board's NVS settings as a board before 2.0 wrote them; nobody writes
-//                  or reads it now.
-//   car.json       the same: the car file left the board in 2.0.
+//   settings.json  the board's NVS settings, Companion, both ways (cloud/BoardSync.kt): while the
+//                  board is on USB, every 10 min; only the keys changed on GitHub go to the board.
+//   car.json       a board before 2.0 wrote it; nobody writes or reads it now.
 
 export const FILES = [
     { id: "app", name: "app.json", title: "Companion", editable: true,
       about: "Налаштування апки Companion. Синхронізуються в обидва боки: апка перевіряє GitHub при старті і кожні 10 хв. "
            + "Зміну звідси вона забере, якщо за цей час налаштування не міняли ще й у самій апці (тоді перемагає апка)." },
     { id: "settings", name: "settings.json", title: "Плата", editable: false,
-      about: "Налаштування плати (NVS). Цей файл писала сама плата по WiFi до 1.23.x. З 2.0 плата без WiFi, і файл ніхто не пише й не читає: "
-           + "тут лише перегляд останньої копії. Редагування запрацює, коли Companion навчиться носити налаштування плати (беклог C6)." },
+      about: "Налаштування плати (NVS). Носить їх Companion, поки плата на USB: зміну на платі пише у файл, правку файла на GitHub передає платі. "
+           + "Файл із версією прошивки 1.23.x ще старий: його Companion перепише станом плати. Тут поки лише перегляд (беклог W21)." },
     { id: "car", name: "car.json", title: "Конфіг авто", editable: false,
       about: "Прив'язки сигналів, формули, правила (файл авто). З 2.0 файл на платі не живе й не синхронізується: лише перегляд останньої копії." },
 ];

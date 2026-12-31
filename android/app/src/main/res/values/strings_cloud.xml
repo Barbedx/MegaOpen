@@ -31,7 +31,7 @@
     <string name="cl_cat_bb">Blackbox (faults, «Save CAN»)</string>
     <string name="cl_cat_journal">Car journal</string>
     <string name="cl_cat_gfx">Graphics test</string>
-    <string name="cl_cat_settings">App settings (app.json)</string>
+    <string name="cl_cat_settings">App and board settings (app.json, settings.json)</string>
     <string name="cl_can_note">about 6 kB/s while the car runs</string>
     <string name="cl_sent">%1$d sent, the last %2$s ago</string>
     <string name="cl_waiting">waiting: %1$d files, %2$s</string>

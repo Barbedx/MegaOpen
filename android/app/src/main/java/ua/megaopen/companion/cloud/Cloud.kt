@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
  *
  * What goes: the board's log and CAN rings, its blackbox dumps and last words ([BoardLogs],
  * through the [Outbox]), the car journal, the graphics test's files, the app's settings file
- * ([AppSync]). [state] is what the «Хмара» page shows.
+ * ([AppSync]) and the board's ([BoardSync]). [state] is what the «Хмара» page shows.
  */
 class Cloud internal constructor(private val store: Store, private val http: GitHub.Http) {
     constructor(ctx: Context) : this(Store.of(CloudStore(ctx)), GitHub.Http.Real)
@@ -30,7 +30,7 @@ class Cloud internal constructor(private val store: Store, private val http: Git
         Blackbox("bb", true),
         Journal("journal", true),
         Gfx("gfx", true),
-        /** The app's settings file (AppSync). */
+        /** The app's and the board's settings files (AppSync, BoardSync). */
         Settings("settings", true),
     }
 
@@ -135,12 +135,12 @@ class Cloud internal constructor(private val store: Store, private val http: Git
     }
 
     /** The file `<device>/<rel>` for [cat] (null: none there); [GitHub.Failed] when GitHub does not say. */
-    suspend fun get(cat: Cat, rel: String): GitHub.File? {
-        gate(cat)?.let { throw GitHub.Failed(note(cat, GitHub.Outcome.Wait(it, 0, ""), 0) as GitHub.Outcome.Wait) }
+    suspend fun get(cat: Cat, rel: String, device: String = config.device): GitHub.File? {
+        gate(cat, device)?.let { throw GitHub.Failed(note(cat, GitHub.Outcome.Wait(it, 0, ""), 0) as GitHub.Outcome.Wait) }
         val c = config
         return withContext(Dispatchers.IO) {
             try {
-                GitHub(c.repo, store.token(), http).get("${c.device}/$rel")
+                GitHub(c.repo, store.token(), http).get("$device/$rel")
             } catch (e: GitHub.Failed) {
                 note(cat, e.wait, 0)
                 throw e

@@ -169,6 +169,8 @@ class AppGraph(app: Application) {
         .also { it.start(scope, usb.mo); capture.start(scope, usb.mo) }
     /** The app file to GitHub and back (cloud/AppSync). */
     val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, cloud, boardLog::say).also { it.start() }
+    /** The board's settings to GitHub and back (cloud/BoardSync). */
+    val boardSync = ua.megaopen.companion.cloud.BoardSync(connection.board, cloud, boardLog::say).also { it.start(scope) }
     /** «Тест графіки» to the cloud (car/gfx/GfxUpload, through the Outbox). */
     val gfxUpload = ua.megaopen.companion.car.gfx.GfxUpload(scope, outbox, cloud, boardLog::say)
         .also { u -> scope.launch(kotlinx.coroutines.Dispatchers.IO) { ua.megaopen.companion.car.gfx.GfxTest.recover(app, u) } }

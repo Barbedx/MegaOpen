@@ -75,11 +75,11 @@ What syncs, read from the code (2.0.x):
 | file in `<board>/config/` | written by | taken back by | on the page |
 | --- | --- | --- | --- |
 | `app.json` (Companion's settings) | Companion (`cloud/AppSync.kt`) | Companion: at start, every 10 min, 60 s after a change in the app. GitHub's copy is taken unless the app's own settings changed too since the last agreement (then the app's go up). A file wrong anywhere changes nothing (`SettingsFile.decode`) | a form: groups, descriptions, types and limits as the app reads them; "was -> will be"; a commit |
-| `settings.json` (the board's NVS) | the board itself over WiFi, up to 1.23.x (`src/net/CfgSync`, gone in 2.0) | nobody since 2.0 | read-only rows, with the reason |
+| `settings.json` (the board's NVS) | Companion (`cloud/BoardSync.kt`) from the board's `/api/settings` | Companion, to the board on USB: at the connection and every 10 min, the edited keys only; a key changed on the board too keeps the board's value | read-only rows until W21 |
 | `car.json` (bindings, formulas, rules) | the same | nobody since 2.0 | read-only rows |
 
-So the owner's wish for the board's switches (task #57) needs Companion to
-carry them: backlog C6. Nothing was invented on the page for it.
+The board's switches (task #57) go through Companion since 2026-12-31 (C6): edit
+the file on GitHub; the form for it on the page is W21.
 
 The commit is one `PUT /repos/<repo>/contents/<path>` with the blob sha the
 edit started from: a copy changed meanwhile is refused (409), never

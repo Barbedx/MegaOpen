@@ -31,7 +31,7 @@
     <string name="cl_cat_bb">Чорна скринька (несправності, «Зберегти CAN»)</string>
     <string name="cl_cat_journal">Журнал авто</string>
     <string name="cl_cat_gfx">Тест графіки</string>
-    <string name="cl_cat_settings">Налаштування апки (app.json)</string>
+    <string name="cl_cat_settings">Налаштування апки і плати (app.json, settings.json)</string>
     <string name="cl_can_note">близько 6 кБ/с, поки авто працює</string>
     <string name="cl_sent">надіслано %1$d, останній %2$s тому</string>
     <string name="cl_waiting">чекають: %1$d файлів, %2$s</string>
