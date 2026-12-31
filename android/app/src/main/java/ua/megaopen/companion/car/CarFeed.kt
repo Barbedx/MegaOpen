@@ -42,6 +42,9 @@ object CarFrame {
         return out
     }
 
+    /** How long the evaporator's value in this answer may still be shown, ms: what is left of [EVAP_MAX_MS]. */
+    fun evapLeft(j: JSONObject): Long = EVAP_MAX_MS - (j.optJSONObject("v")?.optJSONArray(Sig.CLIM_EVAP)?.optLong(1) ?: 0L)
+
     /** The query the feed asks with. */
     fun query(names: List<String> = Sig.FEED) = "/api/live?names=" + names.joinToString(",")
 
@@ -157,8 +160,15 @@ class CarFeed(
     val manual = MutableStateFlow<CarState?>(null)
 
     @Volatile private var fromBoard: Map<String, Double> = emptyMap()
-    /** The A/C's last answer ([Sig.FEED_AC]) and its time: in the frames for [HOLD_MS]. */
-    @Volatile private var ac: Pair<Map<String, Double>, Long> = emptyMap<String, Double>() to 0L
+    /** The A/C's last answer ([Sig.FEED_AC]) and its time: in the frames for [HOLD_MS], the evaporator only up to [evapUntil]. */
+    private class Ac(val values: Map<String, Double> = emptyMap(), val ms: Long = 0L, val evapUntil: Long = 0L) {
+        fun at(now: Long): Map<String, Double> = when {
+            now - ms > HOLD_MS -> emptyMap()
+            now > evapUntil -> values - Sig.CLIM_EVAP
+            else -> values
+        }
+    }
+    @Volatile private var ac = Ac()
 
     suspend fun run(periodMs: Long = 100, boardEveryMs: Long = 400) {
         val left = IndicatorLatch()
@@ -168,10 +178,10 @@ class CarFeed(
             coroutineScope {
                 // The board on its own pace: a slow answer never holds the frames back.
                 launch {
-                    suspend fun ask(b: Board, path: String): Map<String, Double>? = try {
+                    suspend fun <T> ask(b: Board, path: String, read: (JSONObject) -> T): T? = try {
                         val r = b.request("GET", path, timeoutMs = LIVE_TIMEOUT_MS)
                         if (r.code != 200) throw IOException("HTTP ${r.code}")
-                        withContext(parse) { CarFrame.live(JSONObject(r.text())) }
+                        withContext(parse) { read(JSONObject(r.text())) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -188,7 +198,7 @@ class CarFeed(
                         val b = board.value
                         if ((b != null) != _links.value.up) _links.value = Link(b != null)
                         val asked = clock()
-                        val got = if (b == null) null else ask(b, path)
+                        val got = if (b == null) null else ask(b, path, CarFrame::live)
                         if (got != null) {
                             val now = clock()
                             late.answer(now, now - asked, _links.value.lastMs)?.let(say)
@@ -198,7 +208,10 @@ class CarFeed(
                             if (acJob?.isActive == true) acSkip = 2
                             else if (acSkip > 0) acSkip--
                             else if (b != null) {
-                                acJob = launch { ask(b, acPath)?.let { ac = it to clock() } }
+                                acJob = launch {
+                                    val acAsked = clock()       // the evaporator's age counts from here: a slow answer makes it no younger
+                                    ask(b, acPath) { Ac(CarFrame.live(it), clock(), acAsked + CarFrame.evapLeft(it)) }?.let { ac = it }
+                                }
                                 acSkip = 1
                             }
                         } else if (b != null) late.failed()
@@ -215,7 +228,7 @@ class CarFeed(
                         // the board's last answer, kept while the board is only late (owner, 2026-12-15:
                         // "лишати останнє відоме"); the defaults only once it is gone ([hold])
                         val src = hold(_links.value, now)
-                        val v = if (src == "none") emptyMap() else fromBoard + (ac.takeIf { now - it.second <= HOLD_MS }?.first ?: emptyMap()) + own()
+                        val v = if (src == "none") emptyMap() else fromBoard + ac.at(now) + own()
                         val l = left.update((v[Sig.IND_LEFT] ?: 0.0) != 0.0, now)
                         val r = right.update((v[Sig.IND_RIGHT] ?: 0.0) != 0.0, now)
                         Frame(CarFrame.state(v, l, r), v, src)

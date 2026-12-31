@@ -114,6 +114,27 @@ class CarFeedTest {
         assertNull(r.comp)
     }
 
+    /** The evaporator's age goes on while its answer is kept: 6 s old at the answer, it has 4 s left; the rest of the row keeps its own hold. */
+    @Test fun theEvaporatorGoesOnceItIsTenSecondsOldThoughItsAnswerIsHeld() = runTest {
+        val r = rig(own = { mapOf(Sig.AC_PRESS to 5.0) })
+        r.board.ac = { """{"t":1,"v":{"clim_evap":[3.0,6000],"ac_comp_upc":[1,6000]}}""" }
+        advanceTimeBy(500)
+        assertEquals(3.0, r.frame.values[Sig.CLIM_EVAP])
+        r.board.ac = { throw IOException("no answer") }
+        val from = currentTime
+        while (currentTime - from < 9_000) {
+            advanceTimeBy(100)
+            val evap = r.frame.values[Sig.CLIM_EVAP]
+            if (currentTime - from <= 3_000) assertEquals("at ${currentTime - from}", 3.0, evap)
+            if (currentTime - from >= 4_100) assertNull("at ${currentTime - from}", evap)
+            assertEquals("the compressor at ${currentTime - from}", 1.0, r.comp)
+            assertEquals("the pressure at ${currentTime - from}", 5.0, r.frame.values[Sig.AC_PRESS])
+        }
+        r.board.ac = { """{"t":1,"v":{"clim_evap":[4.0,50],"ac_comp_upc":[1,50]}}""" }
+        advanceTimeBy(1_500)
+        assertEquals("a new one comes back", 4.0, r.frame.values[Sig.CLIM_EVAP])
+    }
+
     @Test fun theAppsOwnPressureIsInTheFrameOnlyWithABoard() = runTest {
         var bar: Double? = 12.4
         val r = rig(own = { bar?.let { mapOf(Sig.AC_PRESS to it) } ?: emptyMap() })
