@@ -5,7 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
-What was checked, the brightness: unit tests on recorded drives (a dull day, the lamps on by day, a tunnel, dusk, night, the dimmer turned). **Not run on the head unit yet.**
+## [2.1.5] - 2026-12-31
+
+Companion only: the board stays on 2.1.1 (no board image in this release). In short: the head unit's screen by the light outside, and the evaporator's temperature beside the A/C's gas pressure.
+
+What was checked: unit tests on recorded drives (a dull day, the lamps on by day, a tunnel, dusk, night, the dimmer turned) and the emulator with a stand-in board. **Not run on the head unit yet.**
 
 ### Added
 - **The evaporator's temperature in the A/C's row** of the small picture with the car (the launcher's slot, the portrait overview, PiP), beside the gas pressure. While the compressor works it falls to about 3° in half a minute and stays; it rises within seconds once the compressor is off. In the cold it may be low without the compressor too, so read it together with the blue row. No value or an old one: «—». The climate unit sends it by itself: no new requests to the car.
