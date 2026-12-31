@@ -84,11 +84,11 @@ class BoardSync(
     /** Read both sides, merge, write. False: GitHub's copy changed after it was read, nothing was written there. */
     private suspend fun round(b: Board, device: String): Boolean {
         val entries = rows?.takeIf { it.first === b }?.second
-            ?: BoardSettingsMeta.parse(b.json("/api/settings/meta")).also { rows = b to it }
+            ?: BoardSettingsMeta.parse(get(b, "/api/settings/meta")).also { rows = b to it }
         val note = "board_settings_${cloud.config.repo}/$device/$PATH"
         val a = agreed(note)
         val base = BoardFile.read(a.text)?.settings.orEmpty().toMutableMap()
-        suspend fun read() = BoardFile.values(entries, b.json("/api/settings"), base)
+        suspend fun read() = BoardFile.values(entries, get(b, "/api/settings"), base)
 
         var ours = read()
         if (ours.isEmpty()) return true
@@ -135,10 +135,23 @@ class BoardSync(
         return send(note, device, BoardFile.encode(b.fw, ours), got?.sha)
     }
 
+    /** The board's answer; anything but 200 is said and ends the check. */
+    private suspend fun get(b: Board, path: String): JSONObject {
+        val r = b.request("GET", path)
+        if (r.code != 200) {
+            say("cloud: board settings not synced: the board answered ${r.code} to $path; tried again at the next check")
+            throw IOException("$path: HTTP ${r.code}")
+        }
+        return JSONObject(r.text())
+    }
+
     /** One setting to the board, true when it took it. A refusal is logged and dropped; no answer or a busy board ends the check, the next one goes on. */
     private suspend fun set(b: Board, key: String, v: Any): Boolean {
         val r = b.postJson("/api/settings", JSONObject().put(key, v))
-        if (r.code != 200 && r.code != 400) throw IOException("$key: HTTP ${r.code}")
+        if (r.code != 200 && r.code != 400) {
+            say("cloud: board setting $key: the board answered ${r.code}, not set; tried again at the next check")
+            throw IOException("$key: HTTP ${r.code}")
+        }
         if (r.code == 400) say("cloud: board setting $key: the board refused $v (${BoardSettings.refusal(r.code, r.text())})")
         return r.code == 200
     }

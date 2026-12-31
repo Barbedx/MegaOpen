@@ -23,9 +23,14 @@ class BoardSyncTest {
         /** Answers after this many more POSTs stop coming (the cable out). */
         var postsLeft = Int.MAX_VALUE
         var refuse = ""
+        /** Answers this to every GET / POST instead. */
+        var getCode = 200
+        var postCode = 200
 
         override suspend fun request(method: String, path: String, headers: Map<String, String>, body: ByteArray?, timeoutMs: Long): HttpWire.Response {
             if (dead) throw IOException("no link")
+            if (method == "GET" && getCode != 200) return HttpWire.Response(getCode, emptyMap(), "busy".toByteArray())
+            if (method == "POST" && postCode != 200) return HttpWire.Response(postCode, emptyMap(), "hu_busy".toByteArray())
             if (method == "GET") return ok(when (path) {
                 "/api/settings/meta" -> META
                 "/api/settings" -> JSONObject(v as Map<*, *>).put("fw", fw).put("build", "x").put("cfgVer", 15).toString()
@@ -283,6 +288,23 @@ class BoardSyncTest {
         sync.check(board)
         assertEquals(listOf("autoTime=false", "huBright=true"), board.posts)
         assertFalse(said.any { "both sides" in it })
+    }
+
+    @Test fun aBusyBoardIsSaidAndTheEditGoesNextTime() = runTest {
+        sync.check(board)
+        edit("autoTime" to false)
+        board.postCode = 503
+        sync.check(board)
+        assertEquals(1, said.count { "autoTime: the board answered 503, not set" in it })
+        assertEquals(true, board.v["autoTime"])
+        assertEquals(false, file().get("autoTime"))         // the edit is still there
+        board.postCode = 200
+        board.getCode = 500
+        sync.check(board)
+        assertEquals(1, said.count { "the board answered 500 to /api/settings;" in it })
+        board.getCode = 200
+        sync.check(board)
+        assertEquals(false, board.v["autoTime"])
     }
 
     @Test fun offlineNothingIsLost() = runTest {
