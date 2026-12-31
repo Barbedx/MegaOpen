@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.AirlineSeatReclineNormal
 import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -269,8 +271,8 @@ internal fun Statics(values: Map<String, Double>, modifier: Modifier = Modifier)
 
 /** A lamp of the A/C's row: [None] no data, never shown as off. */
 internal enum class AcLamp { None, Off, On }
-/** The A/C as shown: asked for, the compressor switched on, the gas pressure in bar («—» without one). */
-internal data class Ac(val request: AcLamp, val compressor: AcLamp, val bar: String) {
+/** The A/C as shown: asked for, the compressor switched on, the evaporator in whole °C and the gas pressure in bar («—» without one). */
+internal data class Ac(val request: AcLamp, val compressor: AcLamp, val evap: String, val bar: String) {
     /** Asked for, and the compressor stands. */
     val waits get() = request == AcLamp.On && compressor == AcLamp.Off
 }
@@ -282,12 +284,13 @@ internal data class Ac(val request: AcLamp, val compressor: AcLamp, val bar: Str
 internal fun ac(values: Map<String, Double>): Ac {
     fun lamp(vararg v: Double?) = when { v.any { it != null && it != 0.0 } -> AcLamp.On; v.all { it == null } -> AcLamp.None; else -> AcLamp.Off }
     return Ac(lamp(values[Sig.AC_REQUEST], values[Sig.CLIM_AC_SEL]), lamp(values[Sig.AC_COMP]),
+        values[Sig.CLIM_EVAP]?.roundToInt()?.toString() ?: DASH,
         values[Sig.AC_PRESS]?.let { "%.1f".format(it) } ?: DASH)
 }
 
 /**
- * The A/C in one row of fixed slots: the snowflake (asked for), the compressor (switched on), the gas
- * pressure. The whole row is blue while the compressor works, and has a yellow frame while it is
+ * The A/C in one row of fixed slots: the snowflake (asked for), the compressor (switched on), the
+ * evaporator's temperature, the gas pressure. The whole row is blue while the compressor works, and has a yellow frame while it is
  * asked for and stands; a lamp with no data is dim with «—» beside it.
  */
 @Composable
@@ -306,8 +309,11 @@ internal fun AcRow(values: Map<String, Double>, modifier: Modifier = Modifier) {
         }
         lamp(Icons.Filled.AcUnit, R.string.tel_ac_request, a.request, if (a.waits) Palette.Warn else Color.White)
         lamp(Lamps.compressor, R.string.tel_ac_comp, a.compressor, Color.White)
+        val evapName = stringResource(R.string.tel_ac_evap)
+        Text(a.evap + "°", color = if (a.evap == DASH) Palette.Muted else Palette.Ink, fontSize = 13.sp, style = TNUM,
+            maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(reserved("00°", 13.sp)).semantics { contentDescription = evapName + " " + a.evap + "°" })
         Text(a.bar + " " + stringResource(R.string.unit_bar), color = if (a.bar == DASH) Palette.Muted else Palette.Ink, fontSize = 13.sp, style = TNUM,
-            maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(reserved("00,0 " + stringResource(R.string.unit_bar), 13.sp)))
+            maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.padding(start = 6.dp).width(reserved("00,0 " + stringResource(R.string.unit_bar), 13.sp)))
     }
 }
 

@@ -183,6 +183,7 @@
     <string name="tel_eng_temp">Темп. двигуна</string>
     <string name="tel_ac_request">Запит кондиціонера</string>
     <string name="tel_ac_comp">Компресор кондиціонера</string>
+    <string name="tel_ac_evap">Випарник кондиціонера</string>
     <string name="tel_heater">ТЕН</string>
     <string name="tel_batt">Акумулятор</string>
     <string name="tel_cabin">Салон</string>

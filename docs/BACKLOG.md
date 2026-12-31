@@ -17,6 +17,10 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-31 (form #743): `clim_evap` (0x374 byte 3) behaves as the evaporator; its row is still marked a hypothesis.** `mo-4580`, 16-30.12, 45 boots, `can-*.bin`: compressor
+  (`0x625` b1 bit 7) on for 30 s and more: 5° or less in all 2910 points, median 3.0; off for 60 s and more: median 9.0, 5..95 % = 6..13.5, but 3 % are 5° or less in the cold (27.12: down to 1°). After switching off
+  it rises 3 -> 12 in ~30 s (29.12 20:26:32), after switching on it falls 14 -> 3.5 in 30 s (30.12 19:51:15). Sent with no poll (`boot-02161`: 24 requests in 24 min); 0xFF mostly within 5 s of the engine's stop.
+  Not proven by DDT: `21 90` «Temperature Evapo» (`Clim_X84_SERIE`, byte 19) is `FFFF` on this car in all replies looked at. No warm weather in these logs. `DF_HYPOTHESIS` in `decode_defaults.inc` not touched.
 - **2026-12-31 (#763): `AppSync` can write over an edit of `app.json` made on GitHub in the second between its read and its write.**
   `AppSync.send` calls `Cloud.put` with no sha; `GitHub.put` asks for the present sha itself, and asks again after a 409, so the edit is
   overwritten with no word. Read in the code, not seen. `BoardSync` does it with `Cloud.replace` (only over the copy read, else merge again);
@@ -4672,3 +4676,5 @@ starts after them. Newest at the bottom.
   loses power too), and the board's last lines before a power loss. Not read: every other tag, the CAN rings. Next: boots after 2224.
 - **2026-12-30 (tilt, #741)** (repo at `b177fcb9f`, 2026-12-29 22:18). Board `mo-4580`: the last 1100 CAN files, 2026-12-27 12:55 .. 2026-12-29 22:13 (from `boot-02212` `can-000252.bin`), only
   0x2A0 and 0x354; every fourth CAN file of all boots and captures, only for 0x75E. `hu-851907`: the GPS tracks of 2026-12-20 .. 12-29. Not read: the logs themselves. The next general review is not moved by this one.
+- **2026-12-31 (the evaporator, form #743)**. `mo-4580`, `boot-02153` .. `boot-02244` (16-30.12), `can-*.bin` only, ids 0x374, 0x551, 0x625, 0x744, 0x764.
+  Not read: the text logs, the other ids. Finding: the 2026-12-31 entry on `clim_evap` above. Next review of this question: a drive in warm weather with the A/C on.

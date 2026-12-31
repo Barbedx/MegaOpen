@@ -25,6 +25,9 @@ import java.io.IOException
  * docs/design/pip-dashboard.md.
  */
 object CarFrame {
+    /** The evaporator comes on the bus many times a second: older than this, the climate unit is silent and the value is not now's. */
+    private const val EVAP_MAX_MS = 10_000L
+
     /** name → value, for the signals that have one, from `/api/live`: `{"v":{"speed":[value|null, ageMs|null]}}`. */
     fun live(j: JSONObject): Map<String, Double> {
         val v = j.optJSONObject("v") ?: return emptyMap()
@@ -32,6 +35,7 @@ object CarFrame {
         for (name in v.keys()) {
             val row = v.optJSONArray(name) ?: continue
             if (row.isNull(0)) continue
+            if (name == Sig.CLIM_EVAP && row.optLong(1) > EVAP_MAX_MS) continue
             val x = row.optDouble(0)
             if (!x.isNaN()) out[name] = x
         }

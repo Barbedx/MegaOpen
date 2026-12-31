@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- **The evaporator's temperature in the A/C's row** of the small picture with the car (the launcher's slot, the portrait overview, PiP), beside the gas pressure. While the compressor works it falls to about 3° in half a minute and stays; it rises within seconds once the compressor is off. In the cold it may be low without the compressor too, so read it together with the blue row. No value or an old one: «—». The climate unit sends it by itself: no new requests to the car.
+
 ## [2.1.4] - 2026-12-31
 
 Companion only: the board stays on 2.1.1 (no board image in this release). In short: the board's settings are on GitHub again, both ways.

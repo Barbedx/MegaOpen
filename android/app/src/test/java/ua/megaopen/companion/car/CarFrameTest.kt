@@ -63,7 +63,14 @@ class CarFrameTest {
         assertTrue(CarFrame.query().startsWith("/api/live?names=speed,"))
         // the board's server refuses a longer URI whole (CONFIG_HTTPD_MAX_URI_LEN): the car would have no data at all
         assertTrue("${CarFrame.query().length} characters", CarFrame.query().length <= 512)
-        assertEquals("/api/live?names=ac_request,clim_ac_sel,ac_comp_upc", CarFrame.query(Sig.FEED_AC))
+        assertEquals("/api/live?names=ac_request,clim_ac_sel,ac_comp_upc,clim_evap", CarFrame.query(Sig.FEED_AC))
+    }
+
+    @Test fun theEvaporatorIsShownOnlyWhileTheClimateUnitSendsIt() {
+        fun evap(row: String) = CarFrame.live(JSONObject("""{"v":{"clim_evap":$row,"ac_comp_upc":[1,60000]}}"""))
+        assertEquals(mapOf("clim_evap" to 3.0, "ac_comp_upc" to 1.0), evap("[3.0,50]"))
+        assertEquals(mapOf("ac_comp_upc" to 1.0), evap("[3.0,10001]"))      // the unit fell silent, the bus did not
+        assertEquals(mapOf("ac_comp_upc" to 1.0), evap("[null,null]"))      // its «no data» (0xFF)
     }
 
     @Test fun aReminderReadsOnlyAFreshBoardFrame() {

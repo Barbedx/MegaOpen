@@ -191,6 +191,7 @@
     <string name="tel_eng_temp">Coolant</string>
     <string name="tel_ac_request">A/C request</string>
     <string name="tel_ac_comp">A/C compressor</string>
+    <string name="tel_ac_evap">A/C evaporator</string>
     <string name="tel_heater">PTC heater</string>
     <string name="tel_batt">Battery</string>
     <string name="tel_cabin">Cabin</string>
