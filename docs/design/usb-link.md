@@ -178,7 +178,7 @@ The head unit's screen level (`huBright`, src/app/HuBright.h) goes the same
 way: `{"t":"bright","v":n}` after each HELLO and whenever the dash dimmer
 moves it, at most every 300 ms, before any waiting alert. The app sets the
 head unit's brightness with it (android `screen/MsBrightness.kt`: DUDU7's
-`com.syu.ms` toolkit, command 10), but only with its own «Яскравість екрана» off
+`com.syu.ms` toolkit, command 10), but only while its own «Яскравість екрана» is off or has no permission
 (`screen/ScreenBrightness.kt`, on by default). Links only: over WiFi the app gets none.
 
 ## Net: the app's internet

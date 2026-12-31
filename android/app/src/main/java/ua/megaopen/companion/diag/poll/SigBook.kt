@@ -103,6 +103,9 @@ class SigBook(
     /** Each name's last value (null: cleared), for the view. */
     @Synchronized fun values(): Map<String, Int?> = m.mapValues { it.value.value }
 
+    /** [name]'s value as the car last said it, null once that is [maxAgeMs] ago: what the board has is refreshed with no new read ([holdOf]), so its age there says nothing. */
+    @Synchronized fun read(name: String, maxAgeMs: Long, now: Long): Int? = m[name]?.takeIf { now - it.putAt <= maxAgeMs }?.value
+
     companion object {
         const val REFRESH_MS = 10_000L
         const val STALE_MS = 30_000L

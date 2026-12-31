@@ -1,16 +1,26 @@
 package ua.megaopen.companion.screen
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ua.megaopen.companion.diag.poll.Poller
+import ua.megaopen.companion.diag.poll.SigBook
 import ua.megaopen.companion.screen.ScreenLevel.Mode
+import ua.megaopen.companion.settings.Settings
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** The screen's brightness on the drives recorded in the car (screen-drives.csv) and on made-up ones. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class ScreenLevelTest {
     private class Ev(val at: Long, val what: String, val value: Int)
 
@@ -158,6 +168,29 @@ class ScreenLevelTest {
         night.dash = 255; night.run(60); assertEquals("the lamps off at night: the dimmer's last place", was, night.screen)
     }
 
+    @Test fun aClimateFallenSilentDoesNotKeepTheDay() {
+        // the app's own book: it goes on telling the board the last value for two minutes with no new read, the board keeps it ten more
+        val book = SigBook(holdOf = { SigBook.HOLD_MS })
+        val r = Rig().apply { elevation = -10.0 }
+        fun go(seconds: Int, silent: Boolean, each: () -> Unit = {}) = repeat(seconds) {
+            if (!silent && it % 5 == 0) { book.now = r.now; book.put("clim_sun", 30) }
+            r.sun = book.read("clim_sun", Poller.SUN_MAX_MS, r.now)?.toDouble()
+            r.run(1); each()
+        }
+        go(60, silent = false); assertEquals(255, r.screen)
+        go(100, silent = true)
+        assertTrue("still told to the board", book.due(r.now).any { it.name == "clim_sun" })
+        assertNull("but not a reading any more", r.sun)
+        go(230, silent = true)                                  // 5.5 min: the hold and the reading's 10 s are over
+        assertEquals(Mode.Night, r.logic.mode); assertTrue("${r.screen}", r.screen <= ScreenLevel.NIGHT)
+
+        // the same by day, in a tunnel or a garage: not a write
+        val d = Rig().apply { elevation = 20.0; sun = 30.0 }
+        d.run(30); val n = d.writes
+        d.sun = 0.0; d.run(120); d.sun = null; d.run(1_200)
+        assertEquals(255, d.screen); assertEquals("not a flicker", n, d.writes)
+    }
+
     @Test fun nothingKnownNothingDone() {
         val r = Rig(screen = 90).apply { elevation = null; sun = 0.0 }
         r.run(600)
@@ -223,6 +256,24 @@ class ScreenLevelTest {
         assertEquals(1, r.screen); assertEquals(Mode.GaveUp, r.logic.mode)
         r.board = false; r.run(90); r.board = true; r.run(10)
         assertEquals("the next drive tries again", 255, r.screen)
+    }
+
+    // ---- the board's word («Екран ГУ за реостатом приладів») ------------------
+
+    @Test fun theBoardsWordIsFollowedUntilThisOneMayWork() = runTest {
+        val on = Settings.Values(loaded = true)
+        assertTrue("on by default", on.screenAuto)
+        assertTrue("no permission: as in 2.1.4", ScreenBrightness.boardRules(flowOf(on)) { false })
+        assertFalse(ScreenBrightness.boardRules(flowOf(on)) { true })
+        for (allowed in listOf(false, true)) assertTrue("switched off", ScreenBrightness.boardRules(flowOf(on.copy(screenAuto = false))) { allowed })
+    }
+
+    @Test fun theBoardsWordBeforeTheSettingsAreReadIsNotLost() = runTest {
+        val s = MutableStateFlow(Settings.Values())
+        val rules = async { ScreenBrightness.boardRules(s) { true } }
+        advanceUntilIdle(); assertFalse("waits", rules.isCompleted)
+        s.value = Settings.Values(loaded = true, screenAuto = false)
+        assertTrue(rules.await())
     }
 
     // ---- the numbers --------------------------------------------------------

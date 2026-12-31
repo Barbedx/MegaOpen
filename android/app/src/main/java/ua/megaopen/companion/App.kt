@@ -86,7 +86,7 @@ class AppGraph(app: Application) {
     val tilt: ua.megaopen.companion.car.TiltSensor by lazy { ua.megaopen.companion.car.TiltSensor(app, car, boardLog::say) }
     /** «Яскравість екрана»: the head unit's screen by the light outside and the dash dimmer, run by the service. */
     val screen by lazy {
-        ua.megaopen.companion.screen.ScreenBrightness(app, car.frames, here, { settings.values.value.let { it.loaded && it.screenAuto } }, boardLog::say)
+        ua.megaopen.companion.screen.ScreenBrightness(app, car.frames, here, { settings.values.value.let { it.loaded && it.screenAuto } }, { poller.sun() }, boardLog::say)
             .also { s -> snapshot.quiet = { k, v -> k == android.provider.Settings.System.SCREEN_BRIGHTNESS && v.toIntOrNull()?.let(s::ours) == true } }
     }
     /** The last 15 s of every measure (car/Measures), for the graphs: the service adds a sample every 100 ms. */

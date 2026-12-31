@@ -95,6 +95,8 @@ class Poller(
     val engine = EngineWatchClient(engineSession, misfire, engineReads)
     /** The A/C gas pressure now, bar ([EngineWatchClient.acPressure]). Any thread. */
     fun acPressure(): Double? = engine.acPressure(clock())
+    /** The climate's sun sensor, W/m², read in the last [SUN_MAX_MS]; else null. Any thread. */
+    fun sun(): Double? = book.read("clim_sun", SUN_MAX_MS, clock())?.toDouble()
     val watch = DdtWatchClient(watchRows)
     /** The engine's codes, first in the queue: a 150 ms engine watch never starves them. */
     val engineCodes = block(Blocks.ENGINE)
@@ -537,6 +539,8 @@ class Poller(
     }
 
     companion object {
+        /** A sun reading older than this is none ([sun]): two of the climate's usual rounds. */
+        const val SUN_MAX_MS = 10_000L
         /** The roof's source ([Blocks]). */
         val ROOF = PollConfig.block("roof")
 

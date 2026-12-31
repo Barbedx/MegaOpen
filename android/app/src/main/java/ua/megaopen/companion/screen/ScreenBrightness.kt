@@ -8,11 +8,14 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings.System
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import ua.megaopen.companion.car.CarFeed
 import ua.megaopen.companion.car.Sig
 import ua.megaopen.companion.map.Here
+import ua.megaopen.companion.settings.Settings
 import kotlin.math.roundToInt
 
 /**
@@ -31,6 +34,8 @@ class ScreenBrightness(
     private val here: StateFlow<Here?>,
     /** The switch, once the settings are read. */
     private val on: () -> Boolean,
+    /** The climate's sun sensor, W/m², only while it is being read (Poller.sun): the board keeps the last value for minutes. */
+    private val light: () -> Double?,
     private val say: (String) -> Unit,
 ) {
     /** What it does now, for its page. [level]: the brightness 1..255. */
@@ -95,7 +100,8 @@ class ScreenBrightness(
                 val sun = if (place.first == NO_PLACE || wall < CLOCK_SET) null
                     else ScreenLevel.sunElevation(wall, place.first.toDouble(), place.second.toDouble())
                 val was = logic.knob
-                val want = logic.step(clock(), f != null, v[Sig.CLIM_SUN], sun, v[Sig.BACKLIGHT]?.toInt())
+                val watts = light()
+                val want = logic.step(clock(), f != null, watts, sun, v[Sig.BACKLIGHT]?.toInt())
                 logic.knob?.let { k -> if (was == null || kotlin.math.abs(k - prefs.getInt(KNOB, -100)) > ScreenLevel.KNOB_TURNED) prefs.edit().putInt(KNOB, k).apply() }
                 if (want == null) glide = null
                 else {
@@ -107,7 +113,7 @@ class ScreenBrightness(
                 val t = clock()
                 if (logic.mode != saidMode || (goal != saidGoal && t - saidAt >= SAY_MS)) {
                     saidMode = logic.mode; saidGoal = goal; saidAt = t
-                    say("screen: ${logic.mode.name.lowercase()}, level $goal; sensor ${v[Sig.CLIM_SUN]?.toInt() ?: "-"} W/m2, " +
+                    say("screen: ${logic.mode.name.lowercase()}, level $goal; sensor ${watts?.toInt() ?: "-"} W/m2, " +
                         "sun ${sun?.roundToInt() ?: "-"} deg, dimmer ${logic.knob ?: "-"}, dash ${v[Sig.BACKLIGHT]?.toInt() ?: "-"}")
                 }
                 delay(ScreenGlide.TICK_MS)
@@ -129,17 +135,25 @@ class ScreenBrightness(
         }
     }
 
-    private companion object {
+    companion object {
+        /**
+         * Is the board's word («Екран ГУ за реостатом приладів») to be followed? Yes until this one works: its
+         * switch on and the permission given ([allowed]). Waits for the settings: the board says its level
+         * once, right after the HELLO, and a word lost there comes again only with a turn of the dimmer.
+         */
+        suspend fun boardRules(settings: Flow<Settings.Values>, allowed: () -> Boolean): Boolean =
+            !(settings.first { it.loaded }.screenAuto && allowed())
+
         /** DUDU7's own row: 1 with the position lamps lit. */
-        const val CAR_MODE = "car_mode"
-        const val KNOB = "knob"
-        const val LAT = "lat"
-        const val LON = "lon"
-        const val NO_PLACE = 999
-        const val ECHO_MS = 3_000L
-        const val IDLE_MS = 2_000L
-        const val SAY_MS = 60_000L
+        private const val CAR_MODE = "car_mode"
+        private const val KNOB = "knob"
+        private const val LAT = "lat"
+        private const val LON = "lon"
+        private const val NO_PLACE = 999
+        private const val ECHO_MS = 3_000L
+        private const val IDLE_MS = 2_000L
+        private const val SAY_MS = 60_000L
         /** 2026-01-01: a head unit's clock before it is not set yet. */
-        const val CLOCK_SET = 1_767_225_600_000L
+        private const val CLOCK_SET = 1_767_225_600_000L
     }
 }
